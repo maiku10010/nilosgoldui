@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { costingSummary, goldStockError, goldStockSources, gramsToMilligrams, milligramsToGrams } from "../src/goldStock.ts";
+import { costingSummary, goldStockError, goldStockSources, jobMaterialSource, gramsToMilligrams, milligramsToGrams } from "../src/goldStock.ts";
 
 const row = (data = {}) => ({ referenceId: "18K-IN", category: "GOLD", goldKarat: 18, unit: "grams", itemName: "Gold · 18K", quantityIn: "1.2", quantityOut: "0", quantityLoss: "0", ...data });
 
@@ -45,4 +45,20 @@ test("customer gold bypasses shop availability but validates weights", () => {
   assert.equal(goldStockError("100", "1", undefined, true), "");
   assert.match(goldStockError("-1", "0", undefined, true), /non-negative/);
   assert.match(goldStockError("1", "0.0001", undefined, true), /3 decimal/);
+});
+
+
+test("silver pools stay separate from gold, other silver items, and recovered scrap", () => {
+  const silver = row({ referenceId: "SILVER-925", category: "SILVER", goldKarat: null, itemName: "Sterling 925", quantityIn: "2" });
+  const used = { ...silver, referenceId: "SILVER-OUT", jobCostId: "SILVER-JOB", quantityIn: "0", quantityOut: ".75" };
+  const stock = [row(), silver, used, { ...silver, referenceId: "OTHER", itemName: "Fine silver", quantityIn: "10" },
+    { ...silver, referenceId: "RECOVERED", jobCostId: "SILVER-JOB", itemName: "Scrap silver", quantityIn: ".2" }];
+  const sources = goldStockSources(stock);
+  assert.equal(sources.length, 3);
+  const source = sources.find(item => item.referenceId === silver.referenceId);
+  assert.equal(source.availableMg, 1250);
+  assert.match(goldStockError("1.251", "0", source), /silver used must not exceed 1.25 g/);
+  assert.equal(jobMaterialSource(stock, { jobCostId: "SILVER-JOB", goldKarat: null }).referenceId, silver.referenceId);
+  assert.equal(jobMaterialSource(stock, { jobCostId: "SILVER-JOB", goldKarat: null }).availableMg, 2000);
+  assert.equal(jobMaterialSource(stock, { jobCostId: "GOLD-JOB", goldKarat: 18 }).category, "GOLD");
 });

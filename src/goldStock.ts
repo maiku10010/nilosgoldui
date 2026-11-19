@@ -28,30 +28,34 @@ export function milligramsToGrams(amount: number): string {
 }
 
 export function goldStockSources(inventory: GoldMovement[], editingJobId?: string | null) {
-  const pools = new Map<number, { source: GoldMovement | null; nanograms: bigint }>();
+  const pools = new Map<string, { source: GoldMovement | null; nanograms: bigint }>();
   for (const row of inventory) {
-    if (row.category !== "GOLD" || row.goldKarat == null) continue;
-    const pool = pools.get(row.goldKarat) ?? { source: null, nanograms: 0n };
-    if (!pool.source && scaled(row.quantityIn, 10) > 0n) pool.source = row;
+    if (row.category !== "SILVER" && (row.category !== "GOLD" || row.goldKarat == null)) continue;
+    const key = row.category === "GOLD" ? `GOLD:${row.goldKarat}` : `SILVER:${row.unit}:${row.itemName.trim().toLowerCase()}`;
+    const pool = pools.get(key) ?? { source: null, nanograms: 0n };
+    // Job recoveries are separate scrap pools, not selectable purchases.
+    if (!pool.source && !row.jobCostId && scaled(row.quantityIn, 10) > 0n) pool.source = row;
     if (!editingJobId || row.jobCostId !== editingJobId) {
       let change = scaled(row.quantityIn, 10) - scaled(row.quantityOut, 10) - scaled(row.quantityLoss, 10);
       if (row.unit === "troy oz") change = change * 311034768n / 10000000n;
       pool.nanograms += change;
     }
-    pools.set(row.goldKarat, pool);
+    pools.set(key, pool);
   }
-  return [...pools].filter(([, pool]) => pool.source).map(([karat, pool]) => ({
-    referenceId: pool.source!.referenceId, karat, itemName: `Gold · ${karat}K`,
+  return [...pools.values()].filter(pool => pool.source).map(pool => ({
+    referenceId: pool.source!.referenceId, karat: pool.source!.goldKarat ?? null, category: pool.source!.category,
+    itemName: pool.source!.category === "SILVER" ? `Silver · ${pool.source!.itemName}` : `Gold · ${pool.source!.goldKarat}K`,
+    stockItemName: pool.source!.itemName,
     availableMg: Number(pool.nanograms > 0n ? pool.nanograms / 10000000n : 0n),
-  })).sort((a, b) => b.karat - a.karat);
+  })).sort((a, b) => (b.karat ?? 0) - (a.karat ?? 0));
 }
 
 export function goldStockError(used: string, scrap: string, source: ReturnType<typeof goldStockSources>[number] | undefined, customerGold = false) {
-  if (!source && !customerGold) return "Choose a gold source.";
+  if (!source && !customerGold) return "Choose a material source.";
   const usedMg = gramsToMilligrams(used || "0");
   const scrapMg = gramsToMilligrams(scrap || "0");
   if (usedMg === null || scrapMg === null) return "Enter non-negative weights with at most 3 decimal places.";
-  if (source && !customerGold && usedMg > source.availableMg) return `Insufficient ${source.itemName}: gold used must not exceed ${milligramsToGrams(source.availableMg)} g available.`;
+  if (source && !customerGold && usedMg > source.availableMg) return `Insufficient ${source.itemName}: ${source.category === "SILVER" ? "silver" : "gold"} used must not exceed ${milligramsToGrams(source.availableMg)} g available.`;
   return "";
 }
 
@@ -76,4 +80,11 @@ export function costingSummary(used: string, scrap: string, rate: string, stone:
   const profitCents = priceCents - totalCents;
   return { gold: Number(usedCents) / 100, scrap: Number(scrapCents) / 100, goldCost: Number(goldCents) / 100,
     total: Number(totalCents) / 100, profit: Number(profitCents) / 100, margin: priceCents > 0n ? Number(profitCents) / Number(priceCents) * 100 : null };
+}
+
+export function jobMaterialSource(inventory: GoldMovement[], job: { jobCostId: string; goldKarat?: number | null }) {
+  const sources = goldStockSources(inventory, job.jobCostId);
+  const silver = inventory.find(row => row.jobCostId === job.jobCostId && row.category === "SILVER" && scaled(row.quantityIn, 10) === 0n);
+  return silver ? sources.find(source => source.category === "SILVER" && source.stockItemName.trim().toLowerCase() === silver.itemName.trim().toLowerCase())
+    : sources.find(source => source.category === "GOLD" && source.karat === job.goldKarat);
 }
