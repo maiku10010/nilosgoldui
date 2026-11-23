@@ -586,7 +586,7 @@ function JobCostingView({ jobCosts, inquiries, inventory, goldRate, selectedInqu
   const selectInquiry = (inquiryId: string) => {
     const inquiry = pendingInquiries.find(item => item.inquiryId === inquiryId);
     setChangingServiceType(false); setStockServerError(""); setCostFormError("");
-    setForm(f => applyInquiryToCosting(f, inquiry));
+    setForm(f => applyInquiryToCosting({ ...f, laborCost: "" }, inquiry));
   };
   useEffect(() => {
     if (!selectedInquiryId) return;
@@ -605,9 +605,10 @@ function JobCostingView({ jobCosts, inquiries, inventory, goldRate, selectedInqu
   const rules = SERVICE_RULES[form.serviceType];
   const goldSourceRequired = form.serviceType === "Custom";
   const savedQuote = inquiries.find(inquiry => inquiry.inquiryId === form.inquiryId)?.quotedPrice ?? (editingId ? jobCosts.find(job => job.jobCostId === editingId)?.quotedPrice : undefined);
-  const automaticLabor = quotedLaborCost(savedQuote);
+  const automaticLabor = form.serviceType === "Custom";
+  const laborCostInput = automaticLabor ? quotedLaborCost(savedQuote) : form.laborCost;
   const stockError = rules.gold && (goldSourceRequired || !!form.goldSourceId) ? goldStockError(form.goldUsed, rules.scrap ? form.goldScrap : "0", selectedGoldSource, customerGold) : "";
-  const live = costingSummary(form.goldUsed, form.goldScrap, form.goldCostPerG, form.stoneCost, automaticLabor, form.sellingPrice, form.serviceType);
+  const live = costingSummary(form.goldUsed, form.goldScrap, form.goldCostPerG, form.stoneCost, laborCostInput, form.sellingPrice, form.serviceType);
   const liveMargin = live.margin;
   const updateGold = (changes: Partial<typeof form>) => { setStockServerError(""); setCostFormError(""); setForm(current => ({ ...current, ...changes })); };
   const editJob = (j: JobCost) => {
@@ -628,7 +629,7 @@ function JobCostingView({ jobCosts, inquiries, inventory, goldRate, selectedInqu
     const goldScrap = form.goldScrap || "0";
     const goldCostPerG = rules.gold ? roundTwo(form.goldCostPerG) : 0;
     const stoneCost = rules.stone ? optionalCostValue(form.stoneCost) : null;
-    const laborCost = roundTwo(automaticLabor);
+    const laborCost = roundTwo(laborCostInput);
     const sellingPrice = roundTwo(form.sellingPrice);
     if (!Number.isFinite(laborCost) || (stoneCost !== null && (!Number.isFinite(stoneCost) || stoneCost < 0)) || laborCost < 0 || !Number.isFinite(goldCostPerG) || (rules.gold && ((!customerGold && !!form.goldSourceId) ? goldCostPerG <= 0 : goldCostPerG < 0)) || !Number.isFinite(sellingPrice) || sellingPrice <= 0) {
       setCostFormError("Enter valid costs and a selling price greater than zero.");
@@ -640,8 +641,8 @@ function JobCostingView({ jobCosts, inquiries, inventory, goldRate, selectedInqu
     }
     try {
       const applicablePayload = editingId
-        ? { invoiceId: form.invoiceId, clientName: form.clientName, itemName: form.itemName, deadline: form.deadline || undefined, empId: form.empId || undefined, ...(rules.gold ? { goldSourceId: form.goldSourceId, goldUsed, goldCostPerG } : {}), ...(rules.scrap ? { goldScrap } : {}), ...(rules.stone ? { stoneCost } : {}), ...(rules.labor ? { laborCost } : {}), sellingPrice }
-        : { inquiryId: form.inquiryId, clientName: form.clientName, itemName: form.itemName, deadline: form.deadline || undefined, contactNum: form.contactNum, empId: form.empId || undefined, serviceType: form.serviceType, ...(rules.gold ? { goldSourceId: form.goldSourceId, goldUsed, goldCostPerG } : {}), ...(rules.scrap ? { goldScrap } : {}), ...(rules.stone ? { stoneCost } : {}), ...(rules.labor ? { laborCost } : {}), sellingPrice };
+        ? { invoiceId: form.invoiceId, clientName: form.clientName, itemName: form.itemName, deadline: form.deadline || undefined, empId: form.empId || undefined, ...(rules.gold ? { goldSourceId: form.goldSourceId, goldUsed, goldCostPerG } : {}), ...(rules.scrap ? { goldScrap } : {}), ...(rules.stone ? { stoneCost } : {}), ...(rules.labor && !automaticLabor ? { laborCost } : {}), sellingPrice }
+        : { inquiryId: form.inquiryId, clientName: form.clientName, itemName: form.itemName, deadline: form.deadline || undefined, contactNum: form.contactNum, empId: form.empId || undefined, serviceType: form.serviceType, ...(rules.gold ? { goldSourceId: form.goldSourceId, goldUsed, goldCostPerG } : {}), ...(rules.scrap ? { goldScrap } : {}), ...(rules.stone ? { stoneCost } : {}), ...(rules.labor && !automaticLabor ? { laborCost } : {}), sellingPrice };
       const payload = stripDisallowedFields(form.serviceType, applicablePayload);
       if (!editingId && !form.inquiryId) throw new Error("Choose a pending inquiry before creating job costing.");
       const response = await apiFetch(`${BASE_URL}/job-cost${editingId ? `/${encodeURIComponent(editingId)}` : ""}`, { method: editingId ? "PUT" : "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload) });
@@ -699,7 +700,9 @@ function JobCostingView({ jobCosts, inquiries, inventory, goldRate, selectedInqu
               {rules.scrap && <FF label="Material scrap (g, optional)" helper={customerGold ? "Customer scrap stays outside shop inventory." : form.goldSourceId ? "Recovered into a separate scrap inventory pool." : "A material source is needed to recover scrap into inventory."}><input aria-label="Material scrap in grams" type="text" inputMode="decimal" className={ic} value={form.goldScrap} onChange={e => updateGold({ goldScrap: e.target.value })} /></FF>}
               {rules.gold && <FF label={!form.goldSourceId || customerGold ? "Material price per g (optional)" : "Material price per g"} helper={selectedGoldSource?.category === "SILVER" ? "Enter the silver cost per gram." : goldRate === null ? "Today's 24K: rate unavailable" : `Today's 24K: ₱${goldRate.toLocaleString("en-PH", { maximumFractionDigits: 0 })}/g`}><CurrencyInput aria-label="Material price per gram" className={ic} value={form.goldCostPerG} onChange={goldCostPerG => setForm(f => ({ ...f, goldCostPerG }))} required={!customerGold && !!form.goldSourceId} /></FF>}
               {rules.stone && <FF label="Stone cost (optional)"><CurrencyInput aria-label="Stone cost (optional)" className={ic} value={form.stoneCost} onChange={stoneCost => setForm(f => ({ ...f, stoneCost }))} /></FF>}
-              {rules.labor && <FF label="Labor cost (automatic)" helper="30% of the saved quoted price."><CurrencyInput aria-label="Labor cost" className={`${ic} read-only-field`} value={automaticLabor} onChange={() => {}} readOnly placeholder="Select an inquiry" /></FF>}
+              {rules.labor && <FF label={automaticLabor ? "Labor cost (automatic)" : "Labor cost (optional)"} helper={automaticLabor ? "30% of the saved quoted price." : undefined}>
+                <CurrencyInput aria-label="Labor cost" className={automaticLabor ? `${ic} read-only-field` : ic} value={laborCostInput} onChange={laborCost => setForm(f => ({ ...f, laborCost }))} readOnly={automaticLabor} placeholder={automaticLabor ? "Select an inquiry" : undefined} />
+              </FF>}
             </div>{!rules.gold && !rules.scrap && !rules.stone && <p className="mt-3 text-xs text-muted-foreground">Cleaning doesn't use gold or stones.</p>}</section>
             <section className="job-costing-group"><div className="job-costing-group-heading"><h2>Pricing</h2><p>Set the quoted selling price for this job.</p></div><div className="job-costing-field-grid">
               <FF label="Selling price"><CurrencyInput aria-label="Selling price" className={ic} value={form.sellingPrice} onChange={sellingPrice => setForm(f => ({ ...f, sellingPrice }))} required /></FF>
