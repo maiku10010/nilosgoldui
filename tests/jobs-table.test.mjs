@@ -83,3 +83,10 @@ test('job type labels and filters use the persisted costing type ahead of invoic
   assert.equal(filtered.total, 1);
   assert.equal(selectJobs([record], { ...options, type: 'Repair' }).total, 0);
 });
+
+test('Staff ID and name are searchable and IDs sort numerically with unassigned jobs last', () => {
+  const jobs = [job(1, { empId: 'EMP-10', staffName: 'Aria' }), job(2), job(3, { empId: 'EMP-2' })];
+  assert.deepEqual(selectJobs(jobs, { ...options, query: 'emp-2' }).rows.map(jobId), ['JOB-3']);
+  assert.deepEqual(selectJobs(jobs, { ...options, query: 'aria' }).rows.map(jobId), ['JOB-1']);
+  assert.deepEqual(selectJobs(jobs, { ...options, sortKey: 'empId' }).rows.map(jobId), ['JOB-3', 'JOB-1', 'JOB-2']);
+});

@@ -77,6 +77,7 @@ test("changing the populated Custom form directly to Cleaning clears every gold 
 test("automatic labor uses the saved quote and rounds to cents", () => {
   assert.equal(quotedLaborCost(15000), "4500.00");
   assert.equal(quotedLaborCost(100.05), "30.02");
+  assert.equal(quotedLaborCost(100.049), "30.01");
   assert.equal(quotedLaborCost(0), "0.00");
   assert.equal(quotedLaborCost(undefined), "");
   assert.equal(quotedLaborCost(-1), "");

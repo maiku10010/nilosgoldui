@@ -8,7 +8,7 @@ import { jobId, jobType, selectJobs, type JobFilter, type JobSortKey, type JobTa
 
 const currency = (value: number) => new Intl.NumberFormat("en-PH", { style: "currency", currency: "PHP" }).format(value);
 const columns: { label: string; key: JobSortKey; numeric?: boolean }[] = [
-  { label: "Job ID", key: "jobId" }, { label: "Client", key: "clientName" }, { label: "Type", key: "type" },
+  { label: "Job ID", key: "jobId" }, { label: "Client", key: "clientName" }, { label: "Type", key: "type" }, { label: "Staff ID", key: "empId" },
   { label: "Selling price", key: "sellingPrice", numeric: true }, { label: "Total cost", key: "totalCost", numeric: true },
   { label: "Profit", key: "profit", numeric: true }, { label: "Margin", key: "marginPct", numeric: true }, { label: "Status", key: "status" },
 ];
@@ -55,7 +55,7 @@ export function JobsTable<T extends JobTableRecord>({ jobs, onEdit, onDelete, on
         </label>
         <div className="relative jobs-search">
           <Search size={16} aria-hidden="true" className="pointer-events-none absolute left-3 top-2.5 text-muted-foreground" />
-          <input aria-label="Search jobs" placeholder="Search Job ID, client, or type…" value={query}
+          <input aria-label="Search jobs" placeholder="Search jobs or Staff ID…" value={query}
             onChange={event => { setQuery(event.target.value); setPage(1); }}
             className="h-9 w-72 rounded-md border border-border bg-card pl-9 pr-3 text-sm focus:outline-none focus:ring-2 focus:ring-ring" />
         </div>
@@ -65,7 +65,7 @@ export function JobsTable<T extends JobTableRecord>({ jobs, onEdit, onDelete, on
     <div className="jobs-table-scroll rounded-xl border border-border" role="region" aria-label="Jobs table" tabIndex={0}>
       <table className="jobs-table">
         <caption className="sr-only">Job costing. Expand a job to inspect its cost breakdown.</caption>
-        <colgroup><col className="jobs-id-column" /><col className="jobs-client-column" /><col className="jobs-type-column" />
+        <colgroup><col className="jobs-id-column" /><col className="jobs-client-column" /><col className="jobs-type-column" /><col className="jobs-staff-column" />
           <col /><col /><col /><col className="jobs-margin-column" /><col className="jobs-status-column" /><col className="jobs-actions-column" /></colgroup>
         <thead><tr>{columns.map(column => <th key={column.key} scope="col"
           aria-sort={sort.key === column.key ? sort.direction === 1 ? "ascending" : "descending" : "none"}>
@@ -78,7 +78,7 @@ export function JobsTable<T extends JobTableRecord>({ jobs, onEdit, onDelete, on
           const id = jobId(job), isExpanded = expanded.has(job.jobCostId);
           const detailsId = `job-breakdown-${encodeURIComponent(job.jobCostId)}`;
           return <Fragment key={job.jobCostId}>
-            {(index === 0 || recordDay(result.rows[index - 1].jobDate) !== recordDay(job.jobDate)) && <tr className="record-day"><th colSpan={9} scope="rowgroup">{recordDayLabel(recordDay(job.jobDate))}{index === 0 && result.continuedDay ? ' · continued' : ''}</th></tr>}
+            {(index === 0 || recordDay(result.rows[index - 1].jobDate) !== recordDay(job.jobDate)) && <tr className="record-day"><th colSpan={columns.length + 1} scope="rowgroup">{recordDayLabel(recordDay(job.jobDate))}{index === 0 && result.continuedDay ? ' · continued' : ''}</th></tr>}
             <tr>
               <td><div className="flex items-center gap-1">
                 <Button variant="ghost" size="icon" aria-expanded={isExpanded} aria-controls={detailsId} aria-label={`${isExpanded ? "Hide" : "Show"} cost breakdown for ${id}`}
@@ -89,6 +89,7 @@ export function JobsTable<T extends JobTableRecord>({ jobs, onEdit, onDelete, on
               </div></td>
               <td><span className="block truncate font-medium" title={job.clientName}>{job.clientName}</span></td>
               <td>{jobType(job)}</td>
+              <td><span className="block font-mono">{job.empId || "—"}</span>{job.staffName && <span className="block truncate text-muted-foreground" title={job.staffName}>{job.staffName}</span>}</td>
               <td className="text-right">{currency(job.sellingPrice)}</td>
               <td className="text-right"><Cost value={job.totalCost} /></td>
               <td className={`text-right ${job.profit < 0 ? "text-danger" : "text-success"}`}>{currency(job.profit)}</td>
@@ -102,7 +103,7 @@ export function JobsTable<T extends JobTableRecord>({ jobs, onEdit, onDelete, on
                 {job.status === "Ready for Pickup" && <Button variant="secondary" size="sm" onClick={() => onFinish(job)}>Finish sale</Button>}
               </div></td>
             </tr>
-            {isExpanded && <tr id={detailsId} className="jobs-breakdown-row"><td colSpan={9}>
+            {isExpanded && <tr id={detailsId} className="jobs-breakdown-row"><td colSpan={columns.length + 1}>
               <section aria-label={`Cost breakdown for ${id}`} className="jobs-breakdown-card">
                 <h2>Cost breakdown</h2>
                 <div className="jobs-breakdown-grid">
@@ -114,7 +115,7 @@ export function JobsTable<T extends JobTableRecord>({ jobs, onEdit, onDelete, on
               </section>
             </td></tr>}
           </Fragment>;
-        })}{!result.total && <tr><td colSpan={9} className="py-12 text-center text-muted-foreground">No jobs match these filters.</td></tr>}</tbody>
+        })}{!result.total && <tr><td colSpan={columns.length + 1} className="py-12 text-center text-muted-foreground">No jobs match these filters.</td></tr>}</tbody>
       </table>
     </div>
     <div className="jobs-pagination flex items-center justify-between gap-4 text-xs text-muted-foreground">

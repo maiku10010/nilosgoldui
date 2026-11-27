@@ -24,6 +24,14 @@ export function applyInquiryToCosting<T extends Record<string, unknown> & { serv
 /** Match the API's 30% labor calculation from the saved quote, in cents. */
 export function quotedLaborCost(quotedPrice: number | null | undefined): string {
   if (quotedPrice == null || !Number.isFinite(quotedPrice) || quotedPrice < 0) return "";
-  const cents = Math.round(roundTwo(quotedPrice) * 100);
-  return (Math.round(cents * 30 / 100) / 100).toFixed(2);
+  const [coefficient, exponent = "0"] = String(quotedPrice).split("e");
+  const [whole, fraction = ""] = coefficient.split(".");
+  // Multiplying by 30 converts the 30% result directly to cents.
+  const unscaledCents = BigInt(whole + fraction) * 30n;
+  const scale = fraction.length - Number(exponent);
+  const divisor = 10n ** BigInt(Math.max(scale, 0));
+  const cents = scale <= 0
+    ? unscaledCents * 10n ** BigInt(-scale)
+    : (unscaledCents + divisor / 2n) / divisor;
+  return `${cents / 100n}.${String(cents % 100n).padStart(2, "0")}`;
 }
