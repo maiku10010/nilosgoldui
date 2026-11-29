@@ -92,7 +92,7 @@ export function ExpensesLedger({ expenses, onAdd, onEdit, onDelete }: { expenses
         </ResponsiveContainer></div>}
     </section>
     <div className="expense-table-container" tabIndex={0} role="region" aria-label="Expenses grouped by date">
-      <table className="expense-table"><colgroup><col style={{ width: '12%' }} /><col style={{ width: '17%' }} /><col /><col style={{ width: '16%' }} /><col style={{ width: 80 }} /></colgroup><thead><tr><th scope="col">Expense ID</th><th scope="col">Category</th><th scope="col">Description</th><th scope="col" className="expense-number">Amount</th><th scope="col" className="expense-actions-heading"><span className="sr-only">Actions</span></th></tr></thead>
+      <table className="expense-table"><colgroup><col style={{ width: '20%' }} /><col style={{ width: '17%' }} /><col /><col style={{ width: '16%' }} /><col style={{ width: 80 }} /></colgroup><thead><tr><th scope="col">Expense ID</th><th scope="col">Category</th><th scope="col">Description</th><th scope="col" className="expense-number">Amount</th><th scope="col" className="expense-actions-heading"><span className="sr-only">Actions</span></th></tr></thead>
         {[...dateGroups].map(([date, rows]) => {
           const expanded = !collapsedDates.has(date);
           return <tbody key={date}>
@@ -108,7 +108,7 @@ export function ExpensesLedger({ expenses, onAdd, onEdit, onDelete }: { expenses
             </tr>
             {expanded && rows.map(row => {
               const category = expenseCategory(row.category);
-              return <tr key={row.expenseId} className="expense-row"><td className="expense-id">{row.expenseId}</td><td><Badge className="expense-category" style={{ '--expense-color': expenseCategoryColor(category) } as CSSProperties}>{category}</Badge></td><td className="expense-description">{row.description || '—'}</td><td className="expense-number font-medium">{money(row.amount)}</td><td className="expense-actions-cell"><div className="expense-actions"><Button variant="ghost" size="icon" title="Edit expense" aria-label={`Edit expense ${row.expenseId}`} onClick={() => onEdit(row)}><PenSquare size={16} /></Button><Button variant="ghost" size="icon" title="Delete expense" aria-label={`Delete expense ${row.expenseId}`} onClick={() => onDelete(row.expenseId)}><Trash2 size={16} /></Button></div></td></tr>;
+              return <tr key={row.expenseId} className="expense-row"><td className="expense-id" title={row.expenseId}>{row.expenseId}</td><td><Badge className="expense-category" style={{ '--expense-color': expenseCategoryColor(category) } as CSSProperties}>{category}</Badge></td><td className="expense-description">{row.description || '—'}</td><td className="expense-number font-medium">{money(row.amount)}</td><td className="expense-actions-cell"><div className="expense-actions"><Button variant="ghost" size="icon" title="Edit expense" aria-label={`Edit expense ${row.expenseId}`} onClick={() => onEdit(row)}><PenSquare size={16} /></Button><Button variant="ghost" size="icon" title="Delete expense" aria-label={`Delete expense ${row.expenseId}`} onClick={() => onDelete(row.expenseId)}><Trash2 size={16} /></Button></div></td></tr>;
             })}
           </tbody>;
         })}
