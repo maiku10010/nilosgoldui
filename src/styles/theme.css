@@ -381,10 +381,13 @@ tr:focus-within > td > .inventory-item-actions { opacity: 1; pointer-events: aut
 .expense-date input, .expense-pagination select { height: 36px; border: 1px solid var(--border); border-radius: 6px; padding: 0 8px; background: var(--card); color: var(--foreground); font-size: 14px; }
 .date-range-trigger { min-width: 220px; justify-content: space-between; font-size: 14px; }
 .date-range-trigger span { overflow: hidden; text-overflow: ellipsis; }
-.date-range-popover { width: auto; min-width: 260px; max-width: min(720px, calc(100vw - 32px)); padding: 12px; }
+.date-range-popover { width: auto; max-width: calc(100vw - 24px); max-height: var(--radix-popover-content-available-height); overflow: auto; padding: 12px; }
 .date-range-presets { display: flex; flex-wrap: wrap; gap: 4px; margin-bottom: 8px; }
 .date-range-presets button { height: 32px; padding-inline: 10px; font-size: 12px; }
-.date-range-popover .rdp-months { gap: 16px; }
+.date-range-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+@media (max-width: 639px) {
+  .date-range-fields { grid-template-columns: minmax(0, 1fr); }
+}
 .expense-month-chart { padding: 14px 16px 8px; border: 1px solid var(--border); border-radius: 10px; background: var(--card); }
 .expense-month-chart-heading { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; }
 .expense-month-toggle { display: inline-flex; align-items: center; gap: 8px; color: var(--muted-foreground); font-size: 12px; white-space: nowrap; cursor: pointer; }
