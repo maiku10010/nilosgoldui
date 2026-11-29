@@ -1,4 +1,4 @@
-import { Fragment, useMemo, useState, type CSSProperties } from 'react';
+import { useMemo, useState, type CSSProperties } from 'react';
 import { ChevronDown, Download, PenSquare, Plus, Search, Trash2 } from 'lucide-react';
 import { Bar, BarChart, CartesianGrid, Cell, LabelList, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { expenseCategories, expenseCategory, expenseCategoryColor, expenseTotals, expensesCsv, selectExpenses, type ExpenseRecord } from '../../expensesView';
@@ -19,6 +19,7 @@ export function ExpensesLedger({ expenses, onAdd, onEdit, onDelete }: { expenses
   const [page, setPage] = useState(1);
   const [size, setSize] = useState(25);
   const [showAllMonths, setShowAllMonths] = useState(false);
+  const [collapsedDates, setCollapsedDates] = useState<Set<string>>(() => new Set());
   const invalidRange = !!start && !!end && start > end;
   const filtered = useMemo(() => selectExpenses(expenses, { query, categories, start, end }), [expenses, query, categories, start, end]);
   const daily = useMemo(() => expenseTotals(filtered, 10), [filtered]);
@@ -35,7 +36,21 @@ export function ExpensesLedger({ expenses, onAdd, onEdit, onDelete }: { expenses
   const total = filtered.reduce((sum, row) => sum + row.amount, 0);
   const pages = Math.max(1, Math.ceil(filtered.length / size));
   const current = Math.min(page, pages);
-  const visible = filtered.slice((current - 1) * size, current * size);
+  const pageStart = (current - 1) * size;
+  const dateGroups = new Map<string, ExpenseRecord[]>();
+  for (const row of filtered.slice(pageStart, pageStart + size)) {
+    const group = dateGroups.get(row.expDate);
+    if (group) group.push(row);
+    else dateGroups.set(row.expDate, [row]);
+  }
+  const toggleDate = (date: string) => {
+    setCollapsedDates(previous => {
+      const next = new Set(previous);
+      if (next.has(date)) next.delete(date);
+      else next.add(date);
+      return next;
+    });
+  };
   const options = [...new Set([...expenseCategories, ...expenses.map(row => expenseCategory(row.category))])];
   const selectMonth = (key: string) => {
     const [year, month] = key.split('-').map(Number);
@@ -77,13 +92,28 @@ export function ExpensesLedger({ expenses, onAdd, onEdit, onDelete }: { expenses
         </ResponsiveContainer></div>}
     </section>
     <div className="expense-table-container" tabIndex={0} role="region" aria-label="Expenses grouped by date">
-      <table className="expense-table"><colgroup><col style={{ width: '12%' }} /><col style={{ width: '17%' }} /><col /><col style={{ width: '16%' }} /><col style={{ width: 80 }} /></colgroup><thead><tr><th scope="col">Expense ID</th><th scope="col">Category</th><th scope="col">Description</th><th scope="col" className="expense-number">Amount</th><th scope="col" className="expense-actions-heading"><span className="sr-only">Actions</span></th></tr></thead><tbody>
-        {visible.map((row, index) => { const category = expenseCategory(row.category); return <Fragment key={row.expenseId}>
-          {(index === 0 || visible[index - 1].expDate !== row.expDate) && <tr className="expense-day"><th colSpan={3} scope="rowgroup"><span>{displayDate(row.expDate)}{index === 0 && current > 1 && filtered[(current - 1) * size - 1]?.expDate === row.expDate ? ' · continued' : ''}</span></th><th scope="rowgroup" className="expense-number"><span>Daily subtotal</span><strong>{money(daily.get(row.expDate) ?? 0)}</strong></th><th scope="rowgroup" aria-hidden="true" /> </tr>}
-          <tr className="expense-row"><td className="expense-id">{row.expenseId}</td><td><Badge className="expense-category" style={{ '--expense-color': expenseCategoryColor(category) } as CSSProperties}>{category}</Badge></td><td className="expense-description">{row.description || '—'}</td><td className="expense-number font-medium">{money(row.amount)}</td><td className="expense-actions-cell"><div className="expense-actions"><Button variant="ghost" size="icon" title="Edit expense" aria-label={`Edit expense ${row.expenseId}`} onClick={() => onEdit(row)}><PenSquare size={16} /></Button><Button variant="ghost" size="icon" title="Delete expense" aria-label={`Delete expense ${row.expenseId}`} onClick={() => onDelete(row.expenseId)}><Trash2 size={16} /></Button></div></td></tr>
-        </Fragment>; })}
-        {!visible.length && <tr><td colSpan={5} className="expense-empty">{expenses.length ? 'No expenses match your filters.' : 'No expenses yet. Add your first expense to get started.'}</td></tr>}
-      </tbody></table>
+      <table className="expense-table"><colgroup><col style={{ width: '12%' }} /><col style={{ width: '17%' }} /><col /><col style={{ width: '16%' }} /><col style={{ width: 80 }} /></colgroup><thead><tr><th scope="col">Expense ID</th><th scope="col">Category</th><th scope="col">Description</th><th scope="col" className="expense-number">Amount</th><th scope="col" className="expense-actions-heading"><span className="sr-only">Actions</span></th></tr></thead>
+        {[...dateGroups].map(([date, rows]) => {
+          const expanded = !collapsedDates.has(date);
+          return <tbody key={date}>
+            <tr className="expense-day">
+              <th colSpan={3} scope="rowgroup">
+                <button type="button" className="expense-day-toggle" aria-expanded={expanded} onClick={() => toggleDate(date)}>
+                  <ChevronDown size={16} aria-hidden="true" />
+                  <span>{displayDate(date)}{filtered[pageStart - 1]?.expDate === date && <small> · continued</small>}</span>
+                </button>
+              </th>
+              <td className="expense-number"><span>Daily subtotal</span><strong>{money(daily.get(date) ?? 0)}</strong></td>
+              <td />
+            </tr>
+            {expanded && rows.map(row => {
+              const category = expenseCategory(row.category);
+              return <tr key={row.expenseId} className="expense-row"><td className="expense-id">{row.expenseId}</td><td><Badge className="expense-category" style={{ '--expense-color': expenseCategoryColor(category) } as CSSProperties}>{category}</Badge></td><td className="expense-description">{row.description || '—'}</td><td className="expense-number font-medium">{money(row.amount)}</td><td className="expense-actions-cell"><div className="expense-actions"><Button variant="ghost" size="icon" title="Edit expense" aria-label={`Edit expense ${row.expenseId}`} onClick={() => onEdit(row)}><PenSquare size={16} /></Button><Button variant="ghost" size="icon" title="Delete expense" aria-label={`Delete expense ${row.expenseId}`} onClick={() => onDelete(row.expenseId)}><Trash2 size={16} /></Button></div></td></tr>;
+            })}
+          </tbody>;
+        })}
+        {!dateGroups.size && <tbody><tr><td colSpan={5} className="expense-empty">{expenses.length ? 'No expenses match your filters.' : 'No expenses yet. Add your first expense to get started.'}</td></tr></tbody>}
+      </table>
     </div>
     <div className="expense-pagination"><p>{filtered.length ? `${(current - 1) * size + 1}–${Math.min(current * size, filtered.length)} of ${filtered.length} expenses` : '0 expenses'}</p><span className="text-xs text-muted-foreground">Daily subtotals include all matching expenses for that date.</span><label>Rows per page <select aria-label="Rows per page" value={size} onChange={event => { setSize(Number(event.target.value)); setPage(1); }}>{[10, 25, 50, 100].map(n => <option key={n} value={n}>{n}</option>)}</select></label><Button variant="secondary" disabled={current <= 1} onClick={() => setPage(current - 1)}>Previous</Button><span>Page {current} of {pages}</span><Button variant="secondary" disabled={current >= pages} onClick={() => setPage(current + 1)}>Next</Button></div>
   </div>;
