@@ -1183,29 +1183,29 @@ function ProfitAnalysisView({ sales, jobCosts, expenses, onRefresh }: { sales: S
   const marginSpan = marginMax - marginMin || 1;
   const marginZero = -marginMin / marginSpan * 100;
 
-  const cardCls = "bg-card border border-border rounded-xl p-5";
+  const cardCls = "report-card border border-border rounded-xl";
 
   return (
-    <div className="reports-view space-y-5">
+    <div className="reports-view space-y-6">
       <PageHeader title="Reports" description={`Financial summary · ${rangeLabel}`} action={<div className="flex flex-wrap items-center justify-end gap-3"><DateRangePicker startDate={startDate} endDate={endDate} onChange={(start, end) => { setStartDate(start); setEndDate(end); }} label="Report date range" /><Button variant="secondary" onClick={onRefresh}>Refresh</Button></div>} />
       {invalidRange && <p role="alert" className="text-sm text-danger">The end date must be on or after the start date.</p>}
       <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
         {[
-          { label: "Gross profit", val: php(grossProfit), sub: "Revenue minus job costs", cls: "text-success " },
-          { label: "Total expenses", val: php(totalExp), sub: "Operating overhead", cls: "text-danger " },
-          { label: "Net profit", val: php(netProfit), sub: `${pct(netMargin)} net margin`, cls: netProfit >= 0 ? "text-success " : "text-danger " },
+          { label: "Gross profit", val: php(grossProfit), sub: "Revenue minus job costs", cls: grossProfit < 0 ? "text-danger" : "" },
+          { label: "Total expenses", val: php(totalExp), sub: "Operating expenses", cls: "" },
+          { label: "Net profit", val: php(netProfit), sub: `${pct(netMargin)} net margin`, cls: netProfit < 0 ? "text-danger" : "", primary: true },
         ].map(k => (
-          <div key={k.label} className={cardCls}>
-            <div className="text-xs font-sans text-muted-foreground section-label mb-2">{k.label}</div>
-            <div className={`hero-kpi ${k.cls}`}>{k.val}</div>
-            <div className="text-xs text-muted-foreground mt-1">{k.sub}</div>
-          </div>
+          <section key={k.label} className={cardCls} data-primary={k.primary}>
+            <h2 className="report-metric-label">{k.label}</h2>
+            <div className={`report-metric-value ${k.cls}`}>{k.val}</div>
+            <p className="report-caption">{k.sub}</p>
+          </section>
         ))}
       </div>
 
       <div className="grid grid-cols-12 gap-5">
-        <section aria-label="Monthly revenue and job cost" className={cardCls + " col-span-12 min-w-0 xl:col-span-7"}>
-          <div className="mb-4"><h2 className="text-sm font-medium">Monthly revenue vs. job cost</h2><p className="mt-1 text-xs text-muted-foreground">{rangeLabel}</p></div>
+        <section aria-labelledby="monthly-revenue-title" className={cardCls + " col-span-12 min-w-0 xl:col-span-7"}>
+          <div className="mb-4"><h2 id="monthly-revenue-title" className="report-heading">Monthly revenue vs. job cost</h2></div>
           <div className="mb-5 flex items-center gap-5 text-xs text-muted-foreground" aria-label="Chart legend">
             {comparisonTotals.slice(0, 2).map(item => <span key={item.label} className="flex items-center gap-2"><span className="h-2.5 w-2.5 rounded-sm" style={{ backgroundColor: item.color }} aria-hidden="true" />{item.label}</span>)}
           </div>
@@ -1222,8 +1222,8 @@ function ProfitAnalysisView({ sales, jobCosts, expenses, onRefresh }: { sales: S
         </section>
 
         <section aria-labelledby="profit-bridge-title" className={cardCls + " col-span-12 min-w-0 self-start xl:col-span-5"}>
-          <h2 id="profit-bridge-title" className="text-sm font-medium">Profit bridge</h2>
-          <p className="mt-1 text-xs text-muted-foreground">Revenue − Job cost − Expenses = Net · {rangeLabel}</p>
+          <h2 id="profit-bridge-title" className="report-heading">Profit bridge</h2>
+          <p className="report-caption">Revenue − Job cost − Expenses = Net · {rangeLabel}</p>
           <div className="profit-bridge mt-6" aria-label={`Revenue ${php(totalRevenue)} minus job cost ${php(totalCost)} minus expenses ${php(totalExp)} equals net ${php(netProfit)}`}>
             {[{ label: "Revenue", value: totalRevenue, color: "var(--primary)", sign: "" }, { label: "Job cost", value: totalCost, color: "var(--chart-2)", sign: "−" }, { label: "Expenses", value: totalExp, color: "var(--chart-4)", sign: "−" }, { label: "Net", value: netProfit, color: netProfit < 0 ? "var(--danger)" : "var(--success)", sign: "=" }].map((item, index) => <div key={item.label} className="profit-bridge-step" style={{ "--bridge-color": item.color, "--bridge-width": `${Math.min(100, Math.abs(item.value) / bridgeMax * 100)}%` } as React.CSSProperties}>
               <span className="profit-bridge-label"><span className="profit-bridge-sign" aria-hidden="true">{item.sign}</span>{item.label}</span><strong>{index === 3 && netProfit < 0 ? "− " : ""}{php(Math.abs(item.value))}</strong><span className="profit-bridge-track" aria-hidden="true"><i /></span>
@@ -1235,8 +1235,8 @@ function ProfitAnalysisView({ sales, jobCosts, expenses, onRefresh }: { sales: S
       <section aria-labelledby="expense-breakdown-title" className={cardCls}>
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div>
-            <h2 id="expense-breakdown-title" className="text-sm font-medium">Expense breakdown</h2>
-            <p className="mt-1 text-xs text-muted-foreground">Top five categories · {rangeLabel}</p>
+            <h2 id="expense-breakdown-title" className="report-heading">Expense breakdown</h2>
+            <p className="report-caption">Top five categories · {rangeLabel}</p>
           </div>
           <Sheet>
             <SheetTrigger asChild>
@@ -1272,7 +1272,7 @@ function ProfitAnalysisView({ sales, jobCosts, expenses, onRefresh }: { sales: S
             </ResponsiveContainer>
             <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center px-14 text-center">
               <span className="text-xs section-label text-muted-foreground">Total expenses</span>
-              <span className="mt-2 max-w-full break-words font-sans text-xl font-medium leading-tight tabular-nums">{php(totalExp)}</span>
+              <span className="mt-2 max-w-full break-words text-xl font-semibold leading-tight tracking-tight tabular-nums">{php(totalExp)}</span>
             </div>
           </div>
           <div className="col-span-12 min-w-0 lg:col-span-7">
@@ -1281,7 +1281,7 @@ function ProfitAnalysisView({ sales, jobCosts, expenses, onRefresh }: { sales: S
                 <div className="mb-2 flex flex-wrap items-baseline gap-x-3 gap-y-1 text-sm">
                   <span className="w-4 text-xs tabular-nums text-muted-foreground">{index + 1}</span>
                   <span className="min-w-0 flex-1 font-medium">{category.name}</span>
-                  <span className="font-sans text-lg tabular-nums">{php(category.value)}</span>
+                  <span className="font-semibold tabular-nums">{php(category.value)}</span>
                   <span className="w-14 text-right text-xs tabular-nums text-muted-foreground">{expenseShare(category.value).toFixed(1)}%</span>
                 </div>
                 <div className="ml-7 h-1.5 overflow-hidden rounded-full bg-muted" aria-hidden="true"><div className="h-full rounded-full" style={{ width: `${expenseShare(category.value)}%`, backgroundColor: category.color }} /></div>
@@ -1291,7 +1291,7 @@ function ProfitAnalysisView({ sales, jobCosts, expenses, onRefresh }: { sales: S
               <div className="mb-2 flex flex-wrap items-baseline gap-x-3 gap-y-1 text-sm">
                 <span className="h-2 w-4 shrink-0 rounded-sm bg-muted" aria-hidden="true" />
                 <span className="flex-1">Other <span className="text-xs text-muted-foreground">({remainingCategories.length} categories)</span></span>
-                <span className="font-sans text-lg tabular-nums">{php(otherTotal)}</span>
+                <span className="font-semibold tabular-nums">{php(otherTotal)}</span>
                 <span className="w-14 text-right text-xs tabular-nums text-muted-foreground">{expenseShare(otherTotal).toFixed(1)}%</span>
               </div>
               <div className="ml-7 h-1.5 overflow-hidden rounded-full bg-muted" aria-hidden="true"><div className="h-full rounded-full bg-muted" style={{ width: `${expenseShare(otherTotal)}%` }} /></div>
@@ -1301,8 +1301,8 @@ function ProfitAnalysisView({ sales, jobCosts, expenses, onRefresh }: { sales: S
       </section>
 
       <section aria-labelledby="average-margin-title" className={cardCls}>
-        <h2 id="average-margin-title" className="text-sm font-medium">Average margin by service type</h2>
-        <p className="mt-1 text-xs text-muted-foreground">Only costed jobs count · sorted by average margin, highest first.</p>
+        <h2 id="average-margin-title" className="report-heading">Average margin by service type</h2>
+        <p className="report-caption">Only costed jobs count · sorted by average margin, highest first.</p>
         <ol className="service-margin-chart mt-6" aria-label="Average margin and costed job count by service type">
           {byService.map(row => <li key={row.type} className="service-margin-row">
             <span className="service-margin-label">{row.type}</span>
