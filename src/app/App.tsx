@@ -8,6 +8,7 @@ import { FinishSaleModal } from "./components/FinishSaleModal";
 import { ExpensesLedger } from "./components/ExpensesLedger";
 import { expenseCategories, expenseCategory, expenseCategoryColor } from "../expensesView";
 import { Dashboard } from "./components/Dashboard";
+import * as ReorderSlider from "@radix-ui/react-slider";
 import { Button } from "./components/ui/button";
 import { Badge, sentenceCase } from "./components/ui/badge";
 import { PageHeader } from "./components/PageHeader";
@@ -762,6 +763,30 @@ function JobCostingView({ jobCosts, inquiries, inventory, goldRate, selectedInqu
 // ── multi-category inventory ────────────────────────────────────────────────
 const INVENTORY_CATEGORIES = ["GOLD", "SCRAP", "SILVER", "GEMSTONES", "BOXES", "PACKAGING", "FINDINGS", "TOOLS"];
 const INVENTORY_UNITS: Record<string, string[]> = { SCRAP: ["grams"], GOLD: ["grams", "troy oz"], SILVER: ["grams"], GEMSTONES: ["carats", "pieces"], BOXES: ["boxes", "pieces"], PACKAGING: ["pieces", "boxes"], FINDINGS: ["pieces", "grams"], TOOLS: ["pieces"] };
+const reorderStorageKey = "nilosgold-inventory-reorder-levels";
+const defaultReorderLevel = (category: string) => category === "SILVER" ? 100 : category === "GEMSTONES" ? 20 : 10;
+
+function reorderLevel(category: string, saved: unknown) {
+  return typeof saved === "number" && Number.isSafeInteger(saved) && saved >= 0 ? saved : defaultReorderLevel(category);
+}
+
+function ReorderLevel({ name, unit, level, max, balance, onCommit }: {
+  name: string; unit: string; level: number; max: number; balance: number; onCommit: (level: number) => void;
+}) {
+  const [draft, setDraft] = useState(level);
+  const fill = Math.max(0, Math.min(100, balance / max * 100));
+  return <div className="inventory-reorder">
+    <p>Reorder at <strong>{draft.toLocaleString("en-PH")} {unit}</strong></p>
+    <ReorderSlider.Root className="inventory-reorder-slider" value={[draft]} min={0} max={max}
+      onValueChange={([value]) => setDraft(value)} onValueCommit={([value]) => onCommit(value)}>
+      <ReorderSlider.Track className="inventory-reorder-track">
+        <span className="inventory-reorder-fill" style={{ width: fill + "%" }} aria-hidden="true" />
+      </ReorderSlider.Track>
+      <ReorderSlider.Thumb className="inventory-reorder-thumb" aria-label={"Reorder level for " + name} aria-valuetext={draft + " " + unit} />
+    </ReorderSlider.Root>
+  </div>;
+}
+
 function GoldInventoryView({ inventory, goldRate, onAdd, onUpdate, onDelete, isAdmin, onDetailsSaved }: { isAdmin: boolean; onDetailsSaved: () => void; inventory: InvEntry[]; goldRate: number | null; onAdd: (e: InvEntry) => void; onUpdate: (e: InvEntry) => void; onDelete: (id: string) => void }) {
   const [q, setQ] = useState("");
   const [sort, setSort] = useState<SortSpec>({ key: "date", direction: -1 });
@@ -798,8 +823,18 @@ function GoldInventoryView({ inventory, goldRate, onAdd, onUpdate, onDelete, isA
     } catch (error) { setDetailsError(readableError(error instanceof Error ? error.message : "Item details could not be saved.")); }
     finally { setDetailsSaving(false); }
   };
-  const reorderLevel = (product: { category: string; unit: string }) => product.category === "GOLD" ? 10 : product.category === "SILVER" ? 100 : product.category === "GEMSTONES" ? 20 : 10;
-  const stockProducts = useMemo(() => products.filter(product => (categoryFilter === "ALL" || product.category === categoryFilter) && [product.itemName, product.category, product.goldKarat == null ? "" : `${product.goldKarat}k`].some(value => value.toLowerCase().includes(q.toLowerCase())) && (!showLowStock || product.balance < reorderLevel(product))), [products, categoryFilter, q, showLowStock]);
+  const [reorderLevels, setReorderLevels] = useState<Record<string, unknown>>(() => {
+    try { return JSON.parse(localStorage.getItem(reorderStorageKey) ?? "{}") ?? {}; }
+    catch { return {}; }
+  });
+  useEffect(() => {
+    try { localStorage.setItem(reorderStorageKey, JSON.stringify(reorderLevels)); } catch { }
+  }, [reorderLevels]);
+  const stockProducts = useMemo(() => products.filter(product =>
+    (categoryFilter === "ALL" || product.category === categoryFilter)
+    && [product.itemName, product.category, product.goldKarat == null ? "" : `${product.goldKarat}k`].some(value => value.toLowerCase().includes(q.toLowerCase()))
+    && (!showLowStock || (product.category !== "SCRAP" && product.balance < reorderLevel(product.category, reorderLevels[product.key]))),
+  ), [products, categoryFilter, q, showLowStock, reorderLevels]);
   const stockCards = useMemo(() => sortInventoryStock(stockProducts), [stockProducts]);
   const filtered = useMemo(() => inventory.filter(e => stockProducts.some(product => product.key === inventoryStockKey(e))), [inventory, stockProducts]);
   const visibleProducts = groupInventory(sortRecords(inventory, sort), filtered);
@@ -850,20 +885,20 @@ function GoldInventoryView({ inventory, goldRate, onAdd, onUpdate, onDelete, isA
       {detailsError && <p role="alert" className="text-sm text-danger">{detailsError}</p>}
     </Modal>}
     <section aria-labelledby="stock-levels-heading">
-      <div className="mb-3"><h2 id="stock-levels-heading" className="text-base font-semibold">Stock levels</h2><p className="mt-1 text-xs text-muted-foreground">Current material balance by category and karat.</p></div>
+      <h2 id="stock-levels-heading" className="mb-3 text-base font-semibold">Stock levels</h2>
       <div className="inventory-stock-grid">{stockCards.map(product => {
-        const level = reorderLevel(product);
+        const level = reorderLevel(product.category, reorderLevels[product.key]);
         const low = product.category !== "SCRAP" && product.balance < level;
-        const percent = Math.min(100, Math.max(0, product.balance / (level * 1.5) * 100));
-        const fillColor = product.balance <= level * .5 ? "inventory-progress-fill-danger" : low ? "inventory-progress-fill-warning" : "inventory-progress-fill-success";
+        const unit = product.unit === "grams" ? "g" : product.unit;
+        const max = Math.max(defaultReorderLevel(product.category) * 3, level, Math.ceil(product.balance * 1.25));
         return <article key={product.key} className="inventory-stock-card">
           <div className="inventory-stock-header">
-            <div className="inventory-stock-heading"><p className="font-medium">{product.itemName}</p>{["GOLD", "SCRAP"].includes(product.category) && <p className="text-xs text-muted-foreground">{product.movements[0].itemName}</p>}{low && <Badge variant="warning">Low stock</Badge>}</div>
+            <h3 className="inventory-stock-heading">{product.itemName}</h3>
             <div className="inventory-item-actions flex gap-1">{isAdmin && <Button variant="ghost" size="icon" aria-label={`Edit item ${product.itemName}`} title="Edit item details" onClick={() => editDetails(product)}><PenSquare size={16} /></Button>}<Button variant="secondary" size="icon" className="inventory-add-stock" aria-label={`Add stock for ${product.itemName}`} title="Add stock" onClick={() => addMovement(product.key)}><Plus size={16} aria-hidden="true" /></Button></div>
           </div>
-          <p className="mt-5 inventory-stock-value">{product.balance.toLocaleString("en-PH", { maximumFractionDigits: 3 })} <span>{product.unit === "grams" ? "g" : product.unit}</span></p>
-          {product.category === "SCRAP" ? <p className="mt-4 text-xs text-muted-foreground">Combined scrap. Source karat is recorded on each movement.</p> : <><div className="inventory-progress"><span className={fillColor} style={{ width: `${percent}%` }} /><i aria-hidden="true" /></div>
-            <div className="inventory-stock-footer"><span>Reorder at {level} {product.unit === "grams" ? "g" : product.unit}</span></div></>}
+          <p className="inventory-stock-value">{product.balance.toLocaleString("en-PH", { maximumFractionDigits: 3 })} <span>{unit}</span>{low && <span className="inventory-low-stock">Low stock</span>}</p>
+          {product.category !== "SCRAP" && <ReorderLevel name={product.itemName} unit={unit} level={level} max={max} balance={product.balance}
+            onCommit={value => setReorderLevels(previous => ({ ...previous, [product.key]: value }))} />}
         </article>;
       })}{!stockCards.length && <p className="text-sm text-muted-foreground">No metal or gemstone stock matches these filters.</p>}</div>
     </section>
