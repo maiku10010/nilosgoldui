@@ -804,6 +804,9 @@ function GoldInventoryView({ inventory, goldRate, onAdd, onUpdate, onDelete, isA
   const blank = () => ({ date: todayISO(), referenceId: "", itemName: "", category: "GOLD", goldKarat: "", quantityIn: "", quantityOut: "", quantityLoss: "", unit: "grams", unitPrice: "" });
   const [form, setForm] = useState(blank);
   const products = useMemo(() => groupInventory(inventory), [inventory]);
+  const [deleteProductKey, setDeleteProductKey] = useState<string | null>(null);
+  const deleteProduct = products.find(product => product.key === deleteProductKey);
+  const deleteMovements = deleteProduct?.movements.filter(entry => !isJobInventoryMovement(entry)) ?? [];
   const [detailsProduct, setDetailsProduct] = useState<(typeof products)[number] | null>(null);
   const [itemDescription, setItemDescription] = useState("");
   const [detailsSaving, setDetailsSaving] = useState(false);
@@ -893,11 +896,16 @@ function GoldInventoryView({ inventory, goldRate, onAdd, onUpdate, onDelete, isA
         const low = product.category !== "SCRAP" && product.balance < level;
         const unit = product.unit === "grams" ? "g" : product.unit;
         const max = Math.max(defaultReorderLevel(product.category) * 3, level, Math.ceil(product.balance * 1.25));
-        const singleMovement = product.movements.length === 1 ? product.movements[0] : null;
+        const deletableMovements = product.movements.filter(entry => !isJobInventoryMovement(entry));
         return <article key={product.key} className="inventory-stock-card">
           <div className="inventory-stock-header">
             <h3 className="inventory-stock-heading">{titleCase(product.itemName)}</h3>
-            <div className="inventory-stock-actions flex shrink-0 gap-1">{isAdmin && <Button variant="ghost" size="icon" aria-label={`Edit item ${product.itemName}`} title="Edit item details" onClick={() => editDetails(product)}><PenSquare size={16} /></Button>}<Button variant="secondary" size="icon" className="inventory-add-stock" aria-label={`Add stock for ${product.itemName}`} title="Add stock" onClick={() => addMovement(product.key)}><Plus size={16} aria-hidden="true" /></Button>{singleMovement && !isJobInventoryMovement(singleMovement) && <Button variant="ghost" size="icon" className="inventory-stock-delete row-action-delete" aria-label={"Delete stock movement for " + product.itemName} title="Delete stock movement" onClick={() => onDelete(singleMovement.id)}><Trash2 size={16} aria-hidden="true" /></Button>}</div>
+            <div className="inventory-stock-actions flex shrink-0 gap-1">{isAdmin && <Button variant="ghost" size="icon" aria-label={`Edit item ${product.itemName}`} title="Edit item details" onClick={() => editDetails(product)}><PenSquare size={16} /></Button>}<Button variant="secondary" size="icon" className="inventory-add-stock" aria-label={`Add stock for ${product.itemName}`} title="Add stock" onClick={() => addMovement(product.key)}><Plus size={16} aria-hidden="true" /></Button>
+              {deletableMovements.length > 0 && <Button variant="ghost" size="sm" type="button" className="inventory-stock-delete" aria-label={`Delete stock movement for ${product.itemName}`} onClick={() => {
+                if (product.movements.length === 1) onDelete(deletableMovements[0].id);
+                else setDeleteProductKey(product.key);
+              }}>Delete</Button>}
+            </div>
           </div>
           <p className="inventory-stock-value">{product.balance.toLocaleString("en-PH", { maximumFractionDigits: 3 })} <span>{unit}</span>{low && <span className="inventory-low-stock">Low stock</span>}</p>
           {product.category !== "SCRAP" && <ReorderLevel name={product.itemName} unit={unit} level={level} max={max} balance={product.balance}
@@ -919,6 +927,20 @@ function GoldInventoryView({ inventory, goldRate, onAdd, onUpdate, onDelete, isA
         {expanded.has(product.key) && product.movements.map(e => <TRow key={e.id} onClick={isJobInventoryMovement(e) ? undefined : () => edit(e)}><td className={tdc} colSpan={3}>{fmtDate(e.date)} · <span className="text-primary-text/80">{e.category === "SCRAP" && e.jobCostId ? e.jobCostId : e.referenceId}</span>{e.category === "SCRAP" && <Badge variant="neutral" className="ml-2">{e.goldKarat == null ? "Source karat unknown" : `${e.goldKarat}K source`}</Badge>}</td><td className={tdr}>{e.quantityIn ? `+${e.quantityIn}` : "—"}</td><td className={tdr}>{e.quantityOut ? `-${e.quantityOut}` : "—"}</td><td className={tdr}>{e.quantityLoss || "—"}</td><td className={tdr + " text-primary-text font-semibold"}>{e.balance}</td><td className={tdc}>{isJobInventoryMovement(e) ? <span className="text-xs text-muted-foreground" title="Edit the linked job costing to adjust this movement">From job costing</span> : <div className="table-row-actions"><Button variant="ghost" size="icon" aria-label="Edit inventory entry" type="button" onClick={event => { event.stopPropagation(); edit(e); }} title="Edit"><PenSquare size={16} /></Button><Button variant="ghost" size="icon" className="row-action-delete" aria-label="Delete stock movement" type="button" onClick={event => { event.stopPropagation(); onDelete(e.id); }} title="Delete"><Trash2 size={16} /></Button></div>}</td></TRow>)}
       </Fragment>)}{!visibleProducts.length && <EmptyRow cols={10} />}</tbody>
     </TableWrap></section>
+    {deleteProduct && <Modal title={`Delete a movement for ${titleCase(deleteProduct.itemName)}`} onClose={() => setDeleteProductKey(null)} submitLabel="Continue" onSubmit={event => {
+      event.preventDefault();
+      const id = new FormData(event.currentTarget as HTMLFormElement).get("movement");
+      if (!deleteMovements.some(entry => entry.id === id)) return;
+      setDeleteProductKey(null);
+      onDelete(String(id));
+    }}>
+      <FF label="Stock movement">
+        <select aria-label="Stock movement" name="movement" className={ic} defaultValue="" required>
+          <option value="">Select a movement</option>
+          {deleteMovements.map(entry => <option key={entry.id} value={entry.id}>{fmtDate(entry.date)} · {entry.referenceId}</option>)}
+        </select>
+      </FF>
+    </Modal>}
     {
       open && <Modal title={editingId ? "Edit inventory entry" : "Add stock change"} onClose={closeModal} onSubmit={submit} submitLabel={editingId ? "Update entry" : "Save entry"} isSubmitting={isSubmitting}>
         {!editingId && <FF label="Product"><select className={ic + " mb-4"} aria-label="Inventory product" value={selectedProduct} onChange={e => selectProduct(e.target.value)}><option value="">Create a new product</option>{products.map(product => <option key={product.key} value={product.key}>{product.itemName} · {product.category} · {product.unit}</option>)}</select></FF>}
