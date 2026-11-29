@@ -11,7 +11,9 @@ import { DateRangePicker } from './DateRangePicker';
 const money = (n: number, decimals = 2) => new Intl.NumberFormat('en-PH', { style: 'currency', currency: 'PHP', minimumFractionDigits: decimals, maximumFractionDigits: decimals }).format(n);
 const compactMoney = (n: number) => '₱' + new Intl.NumberFormat('en', { notation: 'compact', maximumFractionDigits: 0 }).format(n);
 const displayDate = (date: string, month = false) => new Date(date + (month ? '-01T00:00:00' : 'T00:00:00')).toLocaleDateString('en-PH', { month: 'short', ...(month ? {} : { day: 'numeric' }), year: 'numeric' });
-export function ExpensesLedger({ expenses, onAdd, onEdit, onDelete }: { expenses: ExpenseRecord[]; onAdd: () => void; onEdit: (row: ExpenseRecord) => void; onDelete: (id: string) => void }) {
+export function ExpensesLedger({ expenses, onAdd, onEdit, onDelete, payroll = false }: { payroll?: boolean; expenses: ExpenseRecord[]; onAdd: () => void; onEdit: (row: ExpenseRecord) => void; onDelete: (id: string) => void }) {
+  const title = payroll ? "Payroll" : "Expenses";
+  const entryName = payroll ? "payment" : "expense";
   const [query, setQuery] = useState('');
   const [categories, setCategories] = useState<string[]>([]);
   const [start, setStart] = useState('');
@@ -59,40 +61,40 @@ export function ExpensesLedger({ expenses, onAdd, onEdit, onDelete }: { expenses
   };
   const download = () => {
     const url = URL.createObjectURL(new Blob([expensesCsv(filtered)], { type: 'text/csv;charset=utf-8;' }));
-    const link = document.createElement('a'); link.href = url; link.download = `expenses-${start || 'all'}-${end || 'dates'}.csv`; link.click();
+    const link = document.createElement('a'); link.href = url; link.download = `${title.toLowerCase()}-${start || 'all'}-${end || 'dates'}.csv`; link.click();
     window.setTimeout(() => URL.revokeObjectURL(url), 1000);
   };
   return <div className="space-y-4">
-    <PageHeader title="Expenses" description="Track operating costs and workshop spending." action={<div className="flex items-center gap-3"><span className="expense-total-pill" title={`Filtered total: ${money(total)}`}>Total {money(total, 0)}</span><Button onClick={onAdd}><Plus size={16} />Add expense</Button></div>} />
+    <PageHeader title={title} description={payroll ? "Record payroll payments and review payment history. Payments also appear in Expenses." : "Track operating costs and workshop spending."} action={<div className="flex items-center gap-3"><span className="expense-total-pill" title={`Filtered total: ${money(total)}`}>Total {money(total, 0)}</span><Button onClick={onAdd}><Plus size={16} />{payroll ? "Record payment" : "Add expense"}</Button></div>} />
     <div className="expense-filters">
-      <label className="expense-search"><Search size={16} aria-hidden="true" /><input type="search" aria-label="Search expenses" placeholder="Search expenses…" value={query} onChange={event => { setQuery(event.target.value); setPage(1); }} /></label>
-      <DropdownMenu><DropdownMenuTrigger asChild><Button variant="secondary">{categories.length ? `Categories (${categories.length})` : 'All categories'}<ChevronDown size={14} /></Button></DropdownMenuTrigger><DropdownMenuContent align="start">{options.map(category => <DropdownMenuCheckboxItem key={category} checked={categories.includes(category)} onSelect={event => event.preventDefault()} onCheckedChange={checked => { setCategories(previous => checked ? [...previous, category] : previous.filter(value => value !== category)); setPage(1); }}>{category}</DropdownMenuCheckboxItem>)}</DropdownMenuContent></DropdownMenu>
-      <DateRangePicker startDate={start} endDate={end} onChange={(from, to) => { setStart(from); setEnd(to); setPage(1); }} label="Expense date range" />
+      <label className="expense-search"><Search size={16} aria-hidden="true" /><input type="search" aria-label={`Search ${entryName}s`} placeholder={`Search ${entryName}s…`} value={query} onChange={event => { setQuery(event.target.value); setPage(1); }} /></label>
+      {!payroll && <DropdownMenu><DropdownMenuTrigger asChild><Button variant="secondary">{categories.length ? `Categories (${categories.length})` : 'All categories'}<ChevronDown size={14} /></Button></DropdownMenuTrigger><DropdownMenuContent align="start">{options.map(category => <DropdownMenuCheckboxItem key={category} checked={categories.includes(category)} onSelect={event => event.preventDefault()} onCheckedChange={checked => { setCategories(previous => checked ? [...previous, category] : previous.filter(value => value !== category)); setPage(1); }}>{category}</DropdownMenuCheckboxItem>)}</DropdownMenuContent></DropdownMenu>}
+      <DateRangePicker startDate={start} endDate={end} onChange={(from, to) => { setStart(from); setEnd(to); setPage(1); }} label={payroll ? "Payment date range" : "Expense date range"} />
       {(query || categories.length > 0 || start || end) && <Button variant="ghost" onClick={() => { setQuery(''); setCategories([]); setStart(''); setEnd(''); setPage(1); }}>Clear filters</Button>}
       <Button variant="secondary" className="ml-auto" onClick={download} disabled={!filtered.length || invalidRange}><Download size={16} />Export CSV</Button>
     </div>
     {invalidRange && <p role="alert" className="text-sm text-danger">The end date must be on or after the start date.</p>}
-    <section className="expense-month-chart" aria-label="Monthly expense totals for the last 12 months">
+    <section className="expense-month-chart" aria-label={`Monthly ${title.toLowerCase()} totals for the last 12 months`}>
       <div className="expense-month-chart-heading">
-        <div><span className="section-label">Monthly totals · select a month</span><p className="mt-1 text-xs text-muted-foreground">Last 12 months · categories and search applied{selectedMonth ? ` · Selected: ${displayDate(selectedMonth, true)}` : ''}</p></div>
+        <div><span className="section-label">Monthly totals · select a month</span><p className="mt-1 text-xs text-muted-foreground">Last 12 months{payroll ? " · search applied" : " · categories and search applied"}{selectedMonth ? ` · Selected: ${displayDate(selectedMonth, true)}` : ''}</p></div>
         <label className="expense-month-toggle"><input type="checkbox" checked={showAllMonths} onChange={event => setShowAllMonths(event.target.checked)} />Show all 12 months</label>
       </div>
-      {!hasMonthlyChartData ? <p className="mt-3 text-sm text-muted-foreground">No expenses in the last 12 months for these categories and search.</p> :
+      {!hasMonthlyChartData ? <p className="mt-3 text-sm text-muted-foreground">No {entryName}s in the last 12 months for the current filters.</p> :
         <div className="expense-month-chart-plot"><ResponsiveContainer width="100%" height="100%">
           <BarChart data={visibleMonths} margin={{ top: 26, right: 16, left: 16, bottom: 0 }}>
             <CartesianGrid vertical={false} stroke="var(--border)" />
             <XAxis dataKey="month" interval={0} axisLine={false} tickLine={false} tick={{ fill: 'var(--muted-foreground)', fontSize: 12 }} />
             <YAxis hide />
             <Tooltip cursor={{ fill: 'var(--muted)', opacity: .6 }} formatter={(value: number) => money(value)} labelFormatter={(_, payload) => payload?.[0]?.payload?.key ? displayDate(payload[0].payload.key, true) : ''} contentStyle={{ background: 'var(--card)', borderColor: 'var(--border)', color: 'var(--foreground)', borderRadius: 8, fontSize: 12 }} labelStyle={{ color: 'var(--foreground)' }} itemStyle={{ color: 'var(--foreground)' }} />
-            <Bar dataKey="amount" name="Expenses" fill="var(--navy)" radius={[4, 4, 0, 0]} maxBarSize={40} cursor="pointer" onClick={(entry: any) => { const key = entry?.payload?.key ?? entry?.key; if (key) selectMonth(key); }}>
+            <Bar dataKey="amount" name={title} fill="var(--navy)" radius={[4, 4, 0, 0]} maxBarSize={40} cursor="pointer" onClick={(entry: any) => { const key = entry?.payload?.key ?? entry?.key; if (key) selectMonth(key); }}>
               {visibleMonths.map(month => <Cell key={month.key} fill={month.key === selectedMonth ? 'var(--gold)' : 'var(--navy)'} />)}
               <LabelList dataKey="amount" position="top" offset={8} formatter={(value: number) => value ? compactMoney(value) : ''} fill="var(--foreground)" fontSize={12} fontWeight={500} />
             </Bar>
           </BarChart>
         </ResponsiveContainer></div>}
     </section>
-    <div className="expense-table-container" tabIndex={0} role="region" aria-label="Expenses grouped by date">
-      <table className="expense-table"><colgroup><col style={{ width: '20%' }} /><col style={{ width: '17%' }} /><col /><col style={{ width: '16%' }} /><col style={{ width: 80 }} /></colgroup><thead><tr><th scope="col">Expense ID</th><th scope="col">Category</th><th scope="col">Description</th><th scope="col" className="expense-number">Amount</th><th scope="col" className="expense-actions-heading"><span className="sr-only">Actions</span></th></tr></thead>
+    <div className="expense-table-container" tabIndex={0} role="region" aria-label={`${title} entries grouped by date`}>
+      <table className="expense-table"><colgroup><col style={{ width: '20%' }} /><col style={{ width: '17%' }} /><col /><col style={{ width: '16%' }} /><col style={{ width: 80 }} /></colgroup><thead><tr><th scope="col">{payroll ? "Payment ID" : "Expense ID"}</th><th scope="col">Category</th><th scope="col">Description</th><th scope="col" className="expense-number">Amount</th><th scope="col" className="expense-actions-heading"><span className="sr-only">Actions</span></th></tr></thead>
         {[...dateGroups].map(([date, rows]) => {
           const expanded = !collapsedDates.has(date);
           return <tbody key={date}>
@@ -108,13 +110,13 @@ export function ExpensesLedger({ expenses, onAdd, onEdit, onDelete }: { expenses
             </tr>
             {expanded && rows.map(row => {
               const category = expenseCategory(row.category);
-              return <tr key={row.expenseId} className="expense-row"><td className="expense-id" title={row.expenseId}>{row.expenseId}</td><td><Badge className="expense-category" style={{ '--expense-color': expenseCategoryColor(category) } as CSSProperties}>{category}</Badge></td><td className="expense-description">{row.description || '—'}</td><td className="expense-number font-medium">{money(row.amount)}</td><td className="expense-actions-cell"><div className="expense-actions"><Button variant="ghost" size="icon" title="Edit expense" aria-label={`Edit expense ${row.expenseId}`} onClick={() => onEdit(row)}><PenSquare size={16} /></Button><Button variant="ghost" size="icon" title="Delete expense" aria-label={`Delete expense ${row.expenseId}`} onClick={() => onDelete(row.expenseId)}><Trash2 size={16} /></Button></div></td></tr>;
+              return <tr key={row.expenseId} className="expense-row"><td className="expense-id" title={row.expenseId}>{row.expenseId}</td><td><Badge className="expense-category" style={{ '--expense-color': expenseCategoryColor(category) } as CSSProperties}>{category}</Badge></td><td className="expense-description">{row.description || '—'}</td><td className="expense-number font-medium">{money(row.amount)}</td><td className="expense-actions-cell"><div className="expense-actions"><Button variant="ghost" size="icon" title={`Edit ${entryName}`} aria-label={`Edit ${entryName} ${row.expenseId}`} onClick={() => onEdit(row)}><PenSquare size={16} /></Button><Button variant="ghost" size="icon" title={`Delete ${entryName}`} aria-label={`Delete ${entryName} ${row.expenseId}`} onClick={() => onDelete(row.expenseId)}><Trash2 size={16} /></Button></div></td></tr>;
             })}
           </tbody>;
         })}
-        {!dateGroups.size && <tbody><tr><td colSpan={5} className="expense-empty">{expenses.length ? 'No expenses match your filters.' : 'No expenses yet. Add your first expense to get started.'}</td></tr></tbody>}
+        {!dateGroups.size && <tbody><tr><td colSpan={5} className="expense-empty">{expenses.length ? `No ${entryName}s match your filters.` : `No ${entryName}s recorded yet.`}</td></tr></tbody>}
       </table>
     </div>
-    <div className="expense-pagination"><p>{filtered.length ? `${(current - 1) * size + 1}–${Math.min(current * size, filtered.length)} of ${filtered.length} expenses` : '0 expenses'}</p><span className="text-xs text-muted-foreground">Daily subtotals include all matching expenses for that date.</span><label>Rows per page <select aria-label="Rows per page" value={size} onChange={event => { setSize(Number(event.target.value)); setPage(1); }}>{[10, 25, 50, 100].map(n => <option key={n} value={n}>{n}</option>)}</select></label><Button variant="secondary" disabled={current <= 1} onClick={() => setPage(current - 1)}>Previous</Button><span>Page {current} of {pages}</span><Button variant="secondary" disabled={current >= pages} onClick={() => setPage(current + 1)}>Next</Button></div>
+    <div className="expense-pagination"><p>{filtered.length ? `${(current - 1) * size + 1}–${Math.min(current * size, filtered.length)} of ${filtered.length} ${entryName}s` : `0 ${entryName}s`}</p><span className="text-xs text-muted-foreground">Daily subtotals include all matching {entryName}s for that date.</span><label>Rows per page <select aria-label="Rows per page" value={size} onChange={event => { setSize(Number(event.target.value)); setPage(1); }}>{[10, 25, 50, 100].map(n => <option key={n} value={n}>{n}</option>)}</select></label><Button variant="secondary" disabled={current <= 1} onClick={() => setPage(current - 1)}>Previous</Button><span>Page {current} of {pages}</span><Button variant="secondary" disabled={current >= pages} onClick={() => setPage(current + 1)}>Next</Button></div>
   </div>;
 }

@@ -26,7 +26,7 @@ import {
   Search, Plus, X, Crown, TrendingDown, Download, Info,
   Package, BarChart3, DollarSign, Gem, Sun, Moon, PenSquare, Trash2,
   ArrowUpDown, ChevronUp, ChevronDown, LayoutDashboard, BriefcaseBusiness,
-  Receipt, ShieldCheck, ScrollText, PanelLeftClose, PanelLeftOpen, UserRound, LogOut, MessageSquare,
+  Receipt, ShieldCheck, ScrollText, PanelLeftClose, PanelLeftOpen, UserRound, LogOut, MessageSquare, Wallet,
 } from "lucide-react";
 import {
   BarChart, Bar, XAxis, YAxis, CartesianGrid,
@@ -183,7 +183,7 @@ interface Expense {
 
 const TABS = [
   "DASHBOARD", "DAILY_SALES", "JOB_COSTING", "INVENTORY",
-  "INQUIRIES", "EXPENSES", "PROFIT_ANALYSIS", "APPROVALS", "AUDIT_LOGS", "USERS", "CHANGE_PASSWORD",
+  "INQUIRIES", "EXPENSES", "PROFIT_ANALYSIS", "PAYROLL", "APPROVALS", "AUDIT_LOGS", "USERS", "CHANGE_PASSWORD",
 ] as const;
 type Tab = (typeof TABS)[number];
 
@@ -1094,13 +1094,13 @@ function InquiriesView({ inquiries, onAdd, onUpdate, onDelete, onStartCosting }:
 }
 
 // ── expenses ────────────────────────────────────────────────────────────────
-function ExpensesView({ expenses, onAdd, onUpdate, onDelete }: { expenses: Expense[]; onAdd: (e: Expense) => void; onUpdate: (e: Expense) => void; onDelete: (id: string) => void }) {
+function ExpensesView({ expenses, onAdd, onUpdate, onDelete, payroll = false }: { payroll?: boolean; expenses: Expense[]; onAdd: (e: Expense) => void; onUpdate: (e: Expense) => void; onDelete: (id: string) => void }) {
   const [open, setOpen] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const submittingRef = useRef(false);
   const [form, setForm] = useState({ expDate: "", category: "", description: "", amount: "" });
-  const resetForm = () => setForm({ expDate: todayISO(), category: "", description: "", amount: "" });
+  const resetForm = () => setForm({ expDate: todayISO(), category: payroll ? "Payroll" : "", description: "", amount: "" });
   const closeModal = () => { setOpen(false); setEditingId(null); resetForm(); };
 
   const submit = async (e: React.FormEvent) => {
@@ -1137,17 +1137,17 @@ function ExpensesView({ expenses, onAdd, onUpdate, onDelete }: { expenses: Expen
 
   return (
     <div className="space-y-4">
-      <ExpensesLedger expenses={expenses} onAdd={() => { resetForm(); setEditingId(null); setOpen(true); }} onEdit={entry => { setEditingId(entry.expenseId); setForm({ expDate: entry.expDate, category: entry.category, description: entry.description, amount: String(entry.amount) }); setOpen(true); }} onDelete={onDelete} />
+      <ExpensesLedger payroll={payroll} expenses={expenses} onAdd={() => { resetForm(); setEditingId(null); setOpen(true); }} onEdit={entry => { setEditingId(entry.expenseId); setForm({ expDate: entry.expDate, category: entry.category, description: entry.description, amount: String(entry.amount) }); setOpen(true); }} onDelete={onDelete} />
       {open && (
-        <Modal title={editingId ? "Edit expense entry" : "Add expense entry"} onClose={closeModal} onSubmit={submit} submitLabel={editingId ? "Update entry" : "Save entry"} isSubmitting={isSubmitting}>
+        <Modal title={payroll ? (editingId ? "Edit payroll payment" : "Record payroll payment") : (editingId ? "Edit expense entry" : "Add expense entry")} onClose={closeModal} onSubmit={submit} submitLabel={editingId ? "Update entry" : "Save entry"} isSubmitting={isSubmitting}>
           <div className="grid grid-cols-2 gap-4">
             <FF label="Date"><input type="date" max={todayISO()} className={ic} value={form.expDate} onChange={e => setForm(f => ({ ...f, expDate: e.target.value }))} required /></FF>
-            <FF label="Category">
+            {!payroll && <FF label="Category">
               <select className={ic} value={form.category} onChange={e => setForm(f => ({ ...f, category: e.target.value }))} required>
                 <option value="">Select category</option>{[...new Set([...expenseCategories, "Rent", "Staff Salary", "Utilities", ...(form.category ? [form.category] : [])])].map(c => <option key={c} value={c}>{c}</option>)}
               </select>
-            </FF>
-            <div className="col-span-2"><FF label="Description"><input className={ic} value={form.description} onChange={e => setForm(f => ({ ...f, description: e.target.value }))} autoCapitalize="words" onBlur={e => { const value = titleCase(e.currentTarget.value); setForm(f => ({ ...f, description: value })); }} placeholder="Describe the expense" required /></FF></div>
+            </FF>}
+            <div className="col-span-2"><FF label="Description"><input className={ic} value={form.description} onChange={e => setForm(f => ({ ...f, description: e.target.value }))} autoCapitalize="words" onBlur={e => { const value = titleCase(e.currentTarget.value); setForm(f => ({ ...f, description: value })); }} placeholder={payroll ? "e.g. Payroll for November 16–30" : "Describe the expense"} required /></FF></div>
             <FF label="Amount"><div className="money-input"><span aria-hidden="true">₱</span><input type="number" min="0.01" step="0.01" className={`${ic} pl-8`} value={form.amount} onChange={e => setForm(f => ({ ...f, amount: e.target.value }))} placeholder="0.00" required /></div></FF>
           </div>
         </Modal>
@@ -1669,7 +1669,7 @@ function AppContent() {
   }, [user?.empId, user?.mustChangePassword]);
 
   useEffect(() => {
-    if (user && !isAdmin && ["PROFIT_ANALYSIS", "APPROVALS", "AUDIT_LOGS", "USERS"].includes(tab)) setTab("DASHBOARD");
+    if (user && !isAdmin && ["PROFIT_ANALYSIS", "PAYROLL", "APPROVALS", "AUDIT_LOGS", "USERS"].includes(tab)) setTab("DASHBOARD");
   }, [user, isAdmin, tab]);
 
   const deleteFromApi = async (resource: string, id: string, remove: () => void) => {
@@ -1730,12 +1730,12 @@ function AppContent() {
   const TAB_LABELS: Record<Tab, string> = {
     DASHBOARD: "Dashboard", DAILY_SALES: "Sales", JOB_COSTING: "Jobs",
     INVENTORY: "Inventory", INQUIRIES: "Inquiries", EXPENSES: "Expenses",
-    PROFIT_ANALYSIS: "Reports", APPROVALS: "Approvals", AUDIT_LOGS: "Audit Logs", USERS: "Users", CHANGE_PASSWORD: "Change password",
+    PROFIT_ANALYSIS: "Reports", PAYROLL: "Payroll", APPROVALS: "Approvals", AUDIT_LOGS: "Audit Logs", USERS: "Users", CHANGE_PASSWORD: "Change password",
   };
 
   const NAV_ICONS = {
     DASHBOARD: LayoutDashboard, DAILY_SALES: DollarSign, JOB_COSTING: BriefcaseBusiness,
-    EXPENSES: Receipt, PROFIT_ANALYSIS: BarChart3, INVENTORY: Package,
+    EXPENSES: Receipt, PROFIT_ANALYSIS: BarChart3, PAYROLL: Wallet, INVENTORY: Package,
     INQUIRIES: MessageSquare, APPROVALS: ShieldCheck, AUDIT_LOGS: ScrollText, USERS: UserRound, CHANGE_PASSWORD: ShieldCheck,
   };
   const renderNavItem = (destination: Tab) => {
@@ -1793,8 +1793,9 @@ function AppContent() {
               {renderNavItem("INVENTORY")}
               {renderNavItem("INQUIRIES")}
             </div>
-            {isAdmin && <div className="mt-auto space-y-1 border-t border-sidebar-border pt-4" role="group" aria-label="Admin">
-              {!sidebarCollapsed && <p className="section-label px-3 pb-2">Admin</p>}
+            {isAdmin && <div className="mt-auto space-y-1 border-t border-sidebar-border pt-4" role="group" aria-label="Admin Actions">
+              {!sidebarCollapsed && <p className="section-label px-3 pb-2">Admin Actions</p>}
+              {renderNavItem("PAYROLL")}
               {renderNavItem("APPROVALS")}
               {renderNavItem("AUDIT_LOGS")}
               {renderNavItem("USERS")}
@@ -1810,7 +1811,9 @@ function AppContent() {
             {tab === "JOB_COSTING" && <JobCostingView goldRate={goldRate} jobCosts={jobCosts} inquiries={inquiries} inventory={inventory} selectedInquiryId={selectedInquiryForCosting} clearSelectedInquiry={() => setSelectedInquiryForCosting(null)} onAdd={j => { setReloadKey(k => k + 1); setJobCosts(p => [j, ...p]); if (j.sale) setSales(p => [j.sale!, ...p.filter(s => s.invoiceId !== j.sale!.invoiceId)]); setInquiries(p => p.map(i => i.inquiryId === j.inquiryId ? { ...i, status: "Approved" } : i)); }} onUpdate={j => { setReloadKey(k => k + 1); setJobCosts(p => p.map(item => item.jobCostId === j.jobCostId ? j : item)); if (j.sale) setSales(p => p.map(s => s.invoiceId === j.sale!.invoiceId ? j.sale! : s)); }} onDelete={j => deleteFromApi("job-cost", j.jobCostId, () => { setJobCosts(p => p.filter(item => item.jobCostId !== j.jobCostId)); setSales(p => p.filter(s => s.invoiceId !== j.invoiceId)); setInquiries(p => p.map(i => i.inquiryId === j.inquiryId ? { ...i, status: "Pending" } : i)); })} onApprove={async j => { try { const response = await apiFetch(`${BASE_URL}/job-cost/${encodeURIComponent(j.jobCostId)}/approve`, { method: "POST" }); const data = await response.json(); if (!response.ok) throw new Error(data.error ?? "Costing could not be approved."); setReloadKey(k => k + 1); } catch (error) { alert(error instanceof Error ? error.message : "Costing could not be approved."); } }} onReady={async j => { try { const response = await apiFetch(`${BASE_URL}/job-cost/${encodeURIComponent(j.jobCostId)}/ready`, { method: "POST" }); const data = await response.json(); if (!response.ok) throw new Error(data.error ?? "Item could not be marked ready."); const reason = data.notification?.sent ? (data.notification.reason ?? "Customer notification sent.") : (data.notification?.reason ?? "Customer notification could not be sent."); alert(`Marked ready for pickup. ${reason}`); setReloadKey(k => k + 1); } catch (error) { alert(error instanceof Error ? error.message : "Item could not be marked ready."); } }} onFinish={async (j, materials) => { const response = await apiFetch(`${BASE_URL}/sales/${encodeURIComponent(j.invoiceId)}/finish`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ invoiceId: j.invoiceId, clientName: titleCase(j.clientName), materials }) }); const data = await response.json(); if (!response.ok) throw new Error(data.error ?? "Sale could not be finished."); const sale = normalizeSale(data); setSales(p => [sale, ...p.filter(item => item.invoiceId !== sale.invoiceId)]); setJobCosts(p => p.map(item => item.jobCostId === j.jobCostId ? { ...item, status: "Finished", sale } : item)); setInquiries(p => p.map(i => i.inquiryId === j.inquiryId ? { ...i, status: "Finished" } : i)); setReloadKey(k => k + 1); notify("Sale completed."); }} />}
             {tab === "INVENTORY" && <GoldInventoryView isAdmin={isAdmin} onDetailsSaved={() => setReloadKey(k => k + 1)} inventory={inventory} goldRate={goldRate} onAdd={e => { setInventory(p => [...p, e]); setReloadKey(k => k + 1); }} onUpdate={e => { setInventory(p => p.map(item => item.id === e.id ? e : item)); setReloadKey(k => k + 1); }} onDelete={id => deleteFromApi("inventory", id, () => { setInventory(p => p.filter(item => item.id !== id)); setReloadKey(k => k + 1); })} />}
             {tab === "INQUIRIES" && <InquiriesView inquiries={inquiries} onAdd={i => setInquiries(p => [i, ...p])} onUpdate={i => setInquiries(p => p.map(item => item.inquiryId === i.inquiryId ? i : item))} onDelete={id => deleteFromApi("inquiries", id, () => setInquiries(p => p.filter(item => item.inquiryId !== id)))} onStartCosting={id => { setSelectedInquiryForCosting(id); setTab("JOB_COSTING"); }} />}
-            {tab === "EXPENSES" && <ExpensesView expenses={expenses} onAdd={e => setExpenses(p => [e, ...p])} onUpdate={e => setExpenses(p => p.map(item => item.expenseId === e.expenseId ? e : item))} onDelete={id => deleteFromApi("expenses", id, () => setExpenses(p => p.filter(item => item.expenseId !== id)))} />}
+            {tab === "PAYROLL" && isAdmin && dataLoading && <p role="status" className="text-sm text-muted-foreground">Loading payroll records…</p>}
+            {tab === "PAYROLL" && isAdmin && dataError && <div role="alert" className="mb-4 flex flex-wrap items-center gap-3 text-sm">Payroll records could not be loaded.<Button variant="secondary" onClick={() => setReloadKey(key => key + 1)}>Retry</Button></div>}
+            {(tab === "EXPENSES" || (tab === "PAYROLL" && isAdmin && !dataLoading && !dataError)) && <ExpensesView payroll={tab === "PAYROLL"} expenses={tab === "PAYROLL" ? expenses.filter(entry => expenseCategory(entry.category) === "Payroll") : expenses} onAdd={e => setExpenses(p => [e, ...p])} onUpdate={e => setExpenses(p => p.map(item => item.expenseId === e.expenseId ? e : item))} onDelete={id => deleteFromApi("expenses", id, () => setExpenses(p => p.filter(item => item.expenseId !== id)))} />}
             {tab === "PROFIT_ANALYSIS" && <ProfitAnalysisView sales={sales.filter(isCompletedSale)} jobCosts={jobCosts} expenses={expenses} onRefresh={() => setReloadKey(k => k + 1)} />}
             {tab === "APPROVALS" && isAdmin && <ApprovalQueueView onPendingCountChange={setPendingApprovalCount} onResolved={() => setReloadKey(k => k + 1)} />}
             {tab === "AUDIT_LOGS" && isAdmin && <AuditLogsView />}
