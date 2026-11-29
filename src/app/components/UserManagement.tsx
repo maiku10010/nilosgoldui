@@ -29,10 +29,10 @@ export function PasswordPage({ base, forced = false, onChanged, onCancel }: { ba
   };
   return <section className="mx-auto w-full max-w-md rounded-xl border border-border bg-card p-6">
     <h1 className="text-xl font-semibold">{forced ? 'Set your password' : 'Change password'}</h1>
-    <p className="my-3 text-sm text-muted-foreground">{forced ? 'Choose a new password before continuing. Your temporary password has been used.' : 'Changing your password signs out your other sessions.'} Use at least 12 characters.</p>
+    <p className="my-3 text-sm text-muted-foreground">{forced ? 'Choose a new password before continuing. Your temporary password has been used.' : 'Changing your password signs out your other sessions.'} Use at least 6 characters.</p>
     <form onSubmit={submit} className="space-y-4">
       {!forced && <label className="block text-sm">Current password<input required type="password" autoComplete="current-password" className={inputClass} value={currentPassword} onChange={event => setCurrent(event.target.value)} /></label>}
-      <label className="block text-sm">New password<input required minLength={12} maxLength={72} type="password" autoComplete="new-password" className={inputClass} value={newPassword} onChange={event => setPassword(event.target.value)} /></label>
+      <label className="block text-sm">New password<input required minLength={6} maxLength={72} type="password" autoComplete="new-password" className={inputClass} value={newPassword} onChange={event => setPassword(event.target.value)} /></label>
       <label className="block text-sm">Confirm new password<input required type="password" autoComplete="new-password" className={inputClass} value={confirmation} onChange={event => setConfirmation(event.target.value)} /></label>
       {error && <p role="alert" className="text-sm text-danger">{error}</p>}
       <div className="flex justify-end gap-2"><Button type="button" variant="secondary" disabled={busy} onClick={onCancel}>{forced ? 'Sign out' : 'Cancel'}</Button><Button variant="primary" type="submit" disabled={busy}>{busy ? 'Saving…' : 'Save password'}</Button></div>
