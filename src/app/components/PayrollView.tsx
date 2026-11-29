@@ -22,8 +22,12 @@ const money = new Intl.NumberFormat("en-PH", { style: "currency", currency: "PHP
 const manilaToday = () => new Intl.DateTimeFormat("sv-SE", { timeZone: "Asia/Manila", dateStyle: "short" }).format(new Date());
 const field = "h-9 rounded-md border border-input bg-background px-3 text-sm";
 
-export function PayrollView({ baseUrl, apiFetch, legacy }: {
+export function PayrollView({ baseUrl, apiFetch, legacy, onExpenseChange }: {
   baseUrl: string; apiFetch: typeof fetch; legacy: ReactNode;
+  onExpenseChange: (change: {
+    expense?: { expenseId: string; expDate: string; category: string; description: string; amount: string } | null;
+    removedExpenseId?: string;
+  }) => void;
 }) {
   const [month, setMonth] = useState(() => manilaToday().slice(0, 7));
   const [showLegacy, setShowLegacy] = useState(false);
@@ -77,6 +81,7 @@ export function PayrollView({ baseUrl, apiFetch, legacy }: {
             method, headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload),
           });
           if (!response.ok) throw new Error((await response.json()).error ?? "Payroll could not be saved.");
+          if (method === "PUT") onExpenseChange(await response.json());
           refresh();
         }} />) : <p className="text-sm text-muted-foreground">No active employees.</p>}
     </>}
@@ -200,7 +205,7 @@ function PayrollEmployee({ record, month, save }: {
               <CurrencyInput className={`${field} w-36`} value={amount} onChange={value => { setAmount(value); if (Number(value) !== Number(amount)) setAdvanceId(""); }} required />
             </label>
             <label className="grid gap-1 text-sm">Advance date
-              <Input type="date" value={date} min={month + "-01"} onChange={event => { setDate(event.target.value); setAdvanceId(""); }} required />
+              <Input type="date" value={date} min={month + "-01"} max={manilaToday()} onChange={event => { setDate(event.target.value); setAdvanceId(""); }} required />
             </label>
           </>}
           <Button type="submit" disabled={pending || (basisChanged && status === "Paid") || (advanceSelected ? Number(amount) <= 0 : status === record.status)}>
