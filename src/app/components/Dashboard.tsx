@@ -36,10 +36,10 @@ export function Dashboard(props: Props) {
     return () => { active = false; };
   }, [isAdmin, props.loadApprovals]);
   const metrics = [
-    { key: 'revenue', label: 'Total Sales', empty: 'No completed sales this month' },
-    { key: 'cash', label: 'Cash Collected', empty: 'No payments this month' },
-    { key: 'expenses', label: 'Expenses', empty: 'No expenses this month' },
-    { key: 'profit', label: 'Net Profit', empty: 'No financial activity this month' },
+    { key: 'revenue', label: 'Total Sales' },
+    { key: 'cash', label: 'Cash Collected' },
+    { key: 'expenses', label: 'Expenses' },
+    { key: 'profit', label: 'Net Profit' },
   ] as const;
   return <div className="dashboard-overview">
     <PageHeader title="Dashboard" description={`${new Date().toLocaleDateString('en-PH', { month: 'long', year: 'numeric' })} · Month to date`} action={<div className="gold-strip">
@@ -48,28 +48,25 @@ export function Dashboard(props: Props) {
     </div>} />
     {error && <div role="alert" className="rounded-lg bg-danger-tint p-4 text-danger">{error} <Button variant="secondary" onClick={props.onRetry}>Retry</Button></div>}
     <div className="dashboard-kpis">
-      {metrics.map(({ key, label, empty }) => {
-        const hero = key === 'profit', value = summary.current[key], delta = value - summary.prior[key];
-        const restricted = hero && !isAdmin;
+      {metrics.map(({ key, label }) => {
+        const isProfit = key === 'profit', value = summary.current[key], delta = value - summary.prior[key];
+        const restricted = isProfit && !isAdmin;
         const formatted = pesos(value);
-        const trendColor = key === 'expenses' ? 'var(--warning)' : hero ? value < 0 ? 'var(--danger)' : 'var(--success)' : key === 'cash' ? 'var(--info)' : 'var(--navy)';
-        return <section key={key} className={`dashboard-kpi ${hero ? 'dashboard-kpi-hero' : ''} ${key === 'expenses' ? 'dashboard-kpi-expenses' : ''}`} aria-label={label}>
-          <h2 className="section-label">{label}</h2>
+        const trendColor = key === 'expenses' ? 'var(--warning)' : isProfit ? value < 0 ? 'var(--danger)' : 'var(--success)' : key === 'cash' ? 'var(--info)' : 'var(--navy)';
+        return <section key={key} className="dashboard-kpi" aria-label={label}>
+          <h2 className="dashboard-kpi-label">{label}</h2>
           {loading ? <Loading label={label} /> : error ? <Empty>Unavailable</Empty> : restricted ? <Empty>Available to admins</Empty> : <>
-            <div className={`dashboard-kpi-number ${hero ? value < 0 ? 'text-danger' : 'text-success' : ''}`} style={{ '--number-width': Math.max(4, formatted.length * .64) } as CSSProperties}>{formatted}</div>
-            {hero && <div className="dashboard-kpi-context"><Badge variant={value < 0 ? 'danger' : 'success'}>{summary.current.revenue ? `${(value / summary.current.revenue * 100).toFixed(1)}% margin` : 'No sales recorded'}</Badge></div>}
-            {value === 0 && (!hero || (!summary.current.count && !summary.current.expenses && !summary.current.cash)) && <p className="dashboard-kpi-empty">{empty}</p>}
+            <div className={`dashboard-kpi-number ${isProfit ? value < 0 ? 'text-danger' : 'text-success' : ''}`} style={{ '--number-width': Math.max(4, formatted.length * .64) } as CSSProperties}>{formatted}</div>
             <div className="dashboard-kpi-sparkline" role="img" aria-label={`${label} over the last six months`}><ResponsiveContainer width="100%" height="100%"><AreaChart data={summary.months}><Area type="monotone" dataKey={key} stroke={trendColor} fill={trendColor} fillOpacity={0.12} strokeWidth={2} dot={false} isAnimationActive={false} /></AreaChart></ResponsiveContainer></div>
-            <p className="dashboard-delta" title={`Same period last month: ${pesos(summary.prior[key])}`}><strong>{delta > 0 ? '+' : ''}{pesos(delta)}</strong> <span>vs last month</span></p>
+            <p className="dashboard-delta" title={`Same period last month: ${pesos(summary.prior[key])}`}><strong>{delta > 0 ? '+' : ''}{pesos(delta)}</strong> <span>vs same period last month</span></p>
           </>}
         </section>;
       })}
     </div>
-    <p className="dashboard-comparison-note">Compared with the same period last month. Revenue and job costs reflect completed sales.{summary.undatedPayments > 0 ? ' Payments without a date are excluded from cash totals.' : ''}</p>
+    {summary.undatedPayments > 0 && !loading && !error && <p className="dashboard-payment-note">Undated payments are excluded from cash collected.</p>}
     <section className="dashboard-panel" aria-labelledby="revenue-heading">
       <div className="dashboard-block-heading"><div><h2 id="revenue-heading">Revenue vs costs</h2><p>Recorded activity in the last six months</p></div>{!loading && !error && isAdmin && chartMonths.length > 0 && <div className="chart-legend"><span><i className="revenue-key" />Revenue</span><span><i className="cost-key" />Job cost</span><span><i className="expenses-key" />Expenses</span></div>}</div>
-      {loading ? <Loading label="monthly chart" /> : error ? <Empty>Chart unavailable. Retry loading the dashboard.</Empty> : !isAdmin ? <Empty>Financial comparisons are available to admins.</Empty> : !chartMonths.length ? <Empty>No completed sales or expenses in the last six months. Your revenue and costs will appear here.</Empty> : <>
-        {chartMonths.length === 1 && <p className="dashboard-history-note">Not enough history to compare months yet. Showing the only month with recorded activity.</p>}
+      {loading ? <Loading label="monthly chart" /> : error ? <Empty>Chart unavailable. Retry loading the dashboard.</Empty> : !isAdmin ? <Empty>Financial comparisons are available to admins.</Empty> : !chartMonths.length ? <Empty>No completed sales or expenses in the last six months.</Empty> : <>
         <div className="dashboard-chart" data-single-month={chartMonths.length === 1} role="group" aria-label="Monthly revenue, job cost and expenses bar chart">
           <ResponsiveContainer width="100%" height="100%">
             <BarChart data={chartMonths} margin={{ top: 12, right: 8, bottom: 0, left: 0 }} barSize={chartMonths.length === 1 ? 40 : undefined} barGap={8} accessibilityLayer>
@@ -86,12 +83,12 @@ export function Dashboard(props: Props) {
       </>}
     </section>
     <div className="dashboard-bottom">
-      <section className="dashboard-panel min-w-0" aria-labelledby="activity-heading"><div className="dashboard-block-heading"><div><h2 id="activity-heading">Recent activity</h2><p>The latest eight jobs</p></div><Button variant="ghost" onClick={props.onJobs}>View all jobs</Button></div>
-        {loading ? <Loading label="recent activity" /> : error ? <Empty>Activity unavailable.</Empty> : !summary.recent.length ? <Empty>No jobs yet. New workshop jobs will appear here.</Empty> : <div className="relative overflow-x-auto" role="region" aria-label="Recent jobs" tabIndex={0}><table className="dashboard-activity"><thead><tr>{['Client', 'Type', 'Amount', 'Profit', 'Status', ''].map((label, i) => <th key={i} scope="col" className={i === 2 || i === 3 ? 'text-right' : ''}>{label || <span className="sr-only">Actions</span>}</th>)}</tr></thead><tbody>{summary.recent.map(job => <tr key={job.jobCostId}><td title={job.clientName}>{job.clientName || 'Unnamed client'}</td><td>{job.sale?.serviceType ?? '—'}</td><td>{pesos(job.sellingPrice)}</td><td className={job.profit < 0 ? 'text-danger' : ''}>{isAdmin ? pesos(job.profit) : '—'}</td><td><Badge status={job.status} /></td><td><Button variant="ghost" className="dashboard-view-button" aria-label={`View job for ${job.clientName}`} onClick={() => props.onView('Job details', { ...job })}>View <ChevronRight size={14} aria-hidden="true" /></Button></td></tr>)}</tbody></table></div>}
+      <section className="dashboard-panel min-w-0" aria-labelledby="activity-heading"><div className="dashboard-block-heading"><div><h2 id="activity-heading">Recent activity</h2></div><Button variant="ghost" onClick={props.onJobs}>View all jobs</Button></div>
+        {loading ? <Loading label="recent activity" /> : error ? <Empty>Activity unavailable.</Empty> : !summary.recent.length ? <Empty>No jobs yet.</Empty> : <div className="relative overflow-x-auto" role="region" aria-label="Recent jobs" tabIndex={0}><table className="dashboard-activity"><thead><tr>{['Client', 'Type', 'Amount', 'Profit', 'Status', ''].map((label, i) => <th key={i} scope="col" className={i === 2 || i === 3 ? 'text-right' : ''}>{label || <span className="sr-only">Actions</span>}</th>)}</tr></thead><tbody>{summary.recent.map(job => <tr key={job.jobCostId}><td title={job.clientName}>{job.clientName || 'Unnamed client'}</td><td>{job.sale?.serviceType ?? '—'}</td><td>{pesos(job.sellingPrice)}</td><td className={job.profit < 0 ? 'text-danger' : ''}>{isAdmin ? pesos(job.profit) : '—'}</td><td><Badge status={job.status} /></td><td><Button variant="ghost" className="dashboard-view-button" aria-label={`View job for ${job.clientName}`} onClick={() => props.onView('Job details', { ...job })}>View <ChevronRight size={14} aria-hidden="true" /></Button></td></tr>)}</tbody></table></div>}
       </section>
-      <section className="dashboard-panel" aria-labelledby="attention-heading"><div className="dashboard-block-heading"><div><h2 id="attention-heading">Needs attention</h2><p>Keep the workshop moving</p></div></div>
+      <section className="dashboard-panel" aria-labelledby="attention-heading"><div className="dashboard-block-heading"><div><h2 id="attention-heading">Needs attention</h2></div></div>
         {loading ? <Loading label="in-progress jobs" /> : error ? <Empty>Jobs unavailable.</Empty> : <><div className="attention-title"><h3>In-progress jobs</h3><Badge variant="neutral">{summary.active.length}</Badge></div>{!summary.active.length ? <Empty>No jobs need attention.</Empty> : <ul className="attention-list">{summary.active.slice(0, 4).map(job => { const age = daysOpen(job.jobDate ?? job.sale?.date); return <li key={job.jobCostId}><button onClick={() => props.onView('Job details', { ...job })}><span>{job.clientName || 'Unnamed client'}</span><span className={`attention-age ${age !== null && age > 7 ? 'attention-age-overdue' : ''}`}>{age === null ? 'Date unavailable' : `${age} ${age === 1 ? 'day' : 'days'}`}</span></button></li>; })}</ul>}<Button variant="ghost" className="attention-action" onClick={props.onJobs}>View jobs <ChevronRight size={16} aria-hidden="true" /></Button></>}
-        <div className="attention-approvals"><div className="attention-title"><h3>Pending approvals</h3>{isAdmin && !approvalLoading && !approvalError && <Badge variant="warning">{approvals.length}</Badge>}</div>{!isAdmin ? <Empty>Approvals are managed by admins.</Empty> : approvalLoading ? <Loading label="pending approvals" /> : approvalError ? <Empty>Approvals could not be loaded.</Empty> : !approvals.length ? <Empty>All caught up. No pending approvals.</Empty> : <ul className="attention-list">{approvals.slice(0, 3).map(row => <li key={row.requestId}><button onClick={props.onApprovals}>{sentenceCase(row.action)} · {sentenceCase(row.entityType.replaceAll('_', ' '))}</button></li>)}</ul>}{isAdmin && <Button variant="ghost" className="attention-action" onClick={props.onApprovals}>Review approvals <ChevronRight size={16} aria-hidden="true" /></Button>}</div>
+        <div className="attention-approvals"><div className="attention-title"><h3>Pending approvals</h3>{isAdmin && !approvalLoading && !approvalError && <Badge variant="warning">{approvals.length}</Badge>}</div>{!isAdmin ? <Empty>Approvals are managed by admins.</Empty> : approvalLoading ? <Loading label="pending approvals" /> : approvalError ? <Empty>Approvals could not be loaded.</Empty> : !approvals.length ? <Empty>No pending approvals.</Empty> : <ul className="attention-list">{approvals.slice(0, 3).map(row => <li key={row.requestId}><button onClick={props.onApprovals}>{sentenceCase(row.action)} · {sentenceCase(row.entityType.replaceAll('_', ' '))}</button></li>)}</ul>}{isAdmin && <Button variant="ghost" className="attention-action" onClick={props.onApprovals}>Review approvals <ChevronRight size={16} aria-hidden="true" /></Button>}</div>
       </section>
     </div>
   </div>;
