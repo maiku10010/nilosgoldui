@@ -221,7 +221,7 @@ function Modal({ title, onClose, onSubmit, children, submitLabel = "Save entry",
   };
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-overlay backdrop-blur-sm">
-      <div className={`bg-card border border-border rounded-xl w-full max-w-lg mx-4 shadow-2xl shadow-ink/30 max-h-[90vh] flex flex-col ${className}`}>
+      <div className={`bg-card border border-border rounded-xl w-full max-w-lg mx-4 shadow-2xl shadow-ink/30 max-h-[90dvh] flex flex-col ${className}`}>
         <div className="modal-header flex items-center justify-between px-6 py-4 border-b border-border shrink-0">
           <span className="text-xl font-semibold">{title}</span>
           <Button variant="ghost" size="icon" aria-label="Close dialog" onClick={onClose} >
@@ -1786,8 +1786,8 @@ function LoginScreen({ onLogin }: { onLogin: (user: any) => void }) {
       onLogin(data.user);
     } catch (err: any) { setError(readableError(err.message)); } finally { setBusy(false); }
   };
-  return <div className="min-h-screen bg-background flex items-center justify-center p-6">
-    <form onSubmit={submit} className="w-full max-w-sm rounded-2xl border border-border bg-card p-8 shadow-2xl">
+  return <div className="min-h-dvh bg-background flex items-center justify-center p-6">
+    <form onSubmit={submit} className="w-full max-w-sm rounded-[calc(var(--spacing)*8+var(--radius-xl))] border border-border bg-card p-8 shadow-2xl">
       <BrandLogo className="mx-auto mb-4 h-14 w-14 border border-border p-1" />
       <h1 className="text-center font-serif text-2xl font-semibold text-foreground">Nilo&apos;s Goldsmith</h1>
       <p className="text-center text-sm text-muted-foreground mt-1 mb-7">Goldsmith Accounting System</p>

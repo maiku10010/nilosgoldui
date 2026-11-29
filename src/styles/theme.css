@@ -46,7 +46,7 @@
   --accent-foreground: var(--foreground);
   --destructive: var(--danger);
   --destructive-foreground: var(--gray-0);
-  --border: var(--gray-200);
+  --border: rgb(0 0 0 / 0.12);
   --input: var(--border);
   --input-background: var(--card);
   --switch-background: var(--gray-300);
@@ -84,7 +84,7 @@
   --secondary: var(--gray-800);
   --muted: var(--gray-800);
   --muted-foreground: var(--gray-400);
-  --border: var(--gray-700);
+  --border: rgb(255 255 255 / 0.14);
   --switch-background: var(--gray-600);
 }
 
@@ -187,7 +187,7 @@
 .dashboard-content { width: 100%; max-width: 1600px; margin-inline: auto; padding: 32px; }
 .page-header { display: flex; align-items: center; justify-content: space-between; gap: 24px; margin-bottom: 24px; }
 .page-header h1 { font-size: 24px; font-weight: 600; line-height: 1.3; }
-.page-header p { margin-top: 6px; font-size: 14px; color: var(--muted-foreground); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.page-header p { margin-top: 6px; font-size: 14px; color: var(--muted-foreground); overflow-wrap: anywhere; }
 .page-header-action { flex-shrink: 0; }
 .sidebar-nav-item { position: relative; min-height: 44px; width: 100%; justify-content: flex-start; padding: 0 12px; gap: 12px; color: var(--muted-foreground); }
 .sidebar-nav-item[aria-current="page"] { background: color-mix(in srgb, var(--primary) 10%, var(--card)); color: var(--foreground); }
@@ -413,7 +413,8 @@ tr:focus-within > td > .inventory-item-actions { opacity: 1; pointer-events: aut
 .expense-month-toggle input { accent-color: var(--primary); }
 .expense-month-chart-plot { height: 160px; margin-top: 8px; font-variant-numeric: tabular-nums; }
 .expense-month-chart-plot .recharts-bar-rectangle { cursor: pointer; }
-.expense-table-container { overflow: visible; border: 1px solid var(--border); border-radius: 10px; background: var(--card); }
+.expense-table-container { overflow-x: auto; border: 1px solid var(--border); border-radius: 10px; background: var(--card); }
+.expense-table-container:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
 .expense-table { width: 100%; min-width: 760px; border-collapse: separate; border-spacing: 0; font-size: 14px; }
 .expense-table thead th { position: sticky; top: 0; z-index: 3; background: var(--card); height: 44px; font-size: 12px; font-weight: 500; color: var(--muted-foreground); text-align: left; padding: 12px 16px; border-bottom: 1px solid var(--border); }
 .expense-table td { padding: 10px 16px; border-bottom: 1px solid var(--border); }
@@ -451,7 +452,7 @@ tr:hover .table-row-actions, tr:focus-within .table-row-actions { opacity: 1; }
 .jobs-pagination, .jobs-pagination * { font-size: 13px !important; }
 
 /* Job costing modal keeps the inputs and live estimate visible together. */
-.job-costing-modal { width: min(1120px, calc(100vw - 32px)); max-width: min(1152px, calc(100vw - 32px)); max-height: calc(100vh - 48px); overflow: hidden; }
+.job-costing-modal { width: min(1120px, calc(100vw - 32px)); max-width: min(1152px, calc(100vw - 32px)); max-height: calc(100dvh - 48px); overflow: hidden; }
 .job-costing-modal .modal-header { position: sticky; top: 0; z-index: 3; background: var(--card); }
 .modal-form-pinned { display: flex; flex-direction: column; min-height: 0; overflow: hidden; }
 .modal-scroll-body { min-height: 0; overflow-y: auto; padding: 24px; scrollbar-gutter: stable; }
@@ -530,7 +531,6 @@ tr:hover .table-row-actions, tr:focus-within .table-row-actions { opacity: 1; }
   .dashboard-topbar > div { padding-inline: 12px; gap: 8px; }
   .dashboard-content { padding: 16px 12px; }
   .page-header { align-items: flex-start; flex-direction: column; gap: 12px; }
-  .page-header p { white-space: normal; }
   .page-header-action { width: 100%; }
   .page-header-action button { width: 100%; min-height: 44px; }
   .job-costing-modal { width: 100%; max-width: 100%; height: 100dvh; max-height: 100dvh; margin: 0; border-radius: 0; }

@@ -76,7 +76,7 @@ export function ExpensesLedger({ expenses, onAdd, onEdit, onDelete }: { expenses
           </BarChart>
         </ResponsiveContainer></div>}
     </section>
-    <div className="expense-table-container" role="region" aria-label="Expenses grouped by date">
+    <div className="expense-table-container" tabIndex={0} role="region" aria-label="Expenses grouped by date">
       <table className="expense-table"><colgroup><col style={{ width: '12%' }} /><col style={{ width: '17%' }} /><col /><col style={{ width: '16%' }} /><col style={{ width: 80 }} /></colgroup><thead><tr><th scope="col">Expense ID</th><th scope="col">Category</th><th scope="col">Description</th><th scope="col" className="expense-number">Amount</th><th scope="col" className="expense-actions-heading"><span className="sr-only">Actions</span></th></tr></thead><tbody>
         {visible.map((row, index) => { const category = expenseCategory(row.category); return <Fragment key={row.expenseId}>
           {(index === 0 || visible[index - 1].expDate !== row.expDate) && <tr className="expense-day"><th colSpan={3} scope="rowgroup"><span>{displayDate(row.expDate)}{index === 0 && current > 1 && filtered[(current - 1) * size - 1]?.expDate === row.expDate ? ' · continued' : ''}</span></th><th scope="rowgroup" className="expense-number"><span>Daily subtotal</span><strong>{money(daily.get(row.expDate) ?? 0)}</strong></th><th scope="rowgroup" aria-hidden="true" /> </tr>}
