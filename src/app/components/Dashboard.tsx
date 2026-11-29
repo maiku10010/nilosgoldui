@@ -1,3 +1,4 @@
+import { Link, useLocation } from "react-router";
 import { useEffect, useMemo, useState, type CSSProperties } from 'react';
 import { Area, AreaChart, Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { ChevronRight } from 'lucide-react';
@@ -15,10 +16,11 @@ type Approval = { requestId: string; entityType: string; action: string; status:
 type Props = {
   sales: DashboardSale[]; jobCosts: DashboardJob[]; expenses: { expDate: string; amount: number }[];
   loading: boolean; error: string; isAdmin: boolean; goldRate: number | null; goldStock: number; goldLoading: boolean; goldStale: boolean;
-  onView: (title: string, record: Record<string, unknown>) => void; onJobs: () => void; onApprovals: () => void; onRetry: () => void;
+  onView: (title: string, record: Record<string, unknown>) => void; onJobs: () => void; approvalsHref: (requestId?: string) => string; onRetry: () => void;
   loadApprovals: () => Promise<Approval[]>;
 };
 export function Dashboard(props: Props) {
+  const { state } = useLocation();
   const { sales, jobCosts, expenses, loading, error, isAdmin } = props;
   const summary = useMemo(() => dashboardSummary(sales, jobCosts, expenses), [sales, jobCosts, expenses]);
   const firstMonth = summary.months.findIndex(hasFinancialActivity);
@@ -88,7 +90,7 @@ export function Dashboard(props: Props) {
       </section>
       <section className="dashboard-panel" aria-labelledby="attention-heading"><div className="dashboard-block-heading"><div><h2 id="attention-heading">Needs attention</h2></div></div>
         {loading ? <Loading label="in-progress jobs" /> : error ? <Empty>Jobs unavailable.</Empty> : <><div className="attention-title"><h3>In-progress jobs</h3><Badge variant="neutral">{summary.active.length}</Badge></div>{!summary.active.length ? <Empty>No jobs need attention.</Empty> : <ul className="attention-list">{summary.active.slice(0, 4).map(job => { const age = daysOpen(job.jobDate ?? job.sale?.date); return <li key={job.jobCostId}><button onClick={() => props.onView('Job details', { ...job })}><span>{job.clientName || 'Unnamed client'}</span><span className={`attention-age ${age !== null && age > 7 ? 'attention-age-overdue' : ''}`}>{age === null ? 'Date unavailable' : `${age} ${age === 1 ? 'day' : 'days'}`}</span></button></li>; })}</ul>}<Button variant="ghost" className="attention-action" onClick={props.onJobs}>View jobs <ChevronRight size={16} aria-hidden="true" /></Button></>}
-        <div className="attention-approvals"><div className="attention-title"><h3>Pending approvals</h3>{isAdmin && !approvalLoading && !approvalError && <Badge variant="warning">{approvals.length}</Badge>}</div>{!isAdmin ? <Empty>Approvals are managed by admins.</Empty> : approvalLoading ? <Loading label="pending approvals" /> : approvalError ? <Empty>Approvals could not be loaded.</Empty> : !approvals.length ? <Empty>No pending approvals.</Empty> : <ul className="attention-list">{approvals.slice(0, 3).map(row => <li key={row.requestId}><button onClick={props.onApprovals}>{sentenceCase(row.action)} · {sentenceCase(row.entityType.replaceAll('_', ' '))}</button></li>)}</ul>}{isAdmin && <Button variant="ghost" className="attention-action" onClick={props.onApprovals}>Review approvals <ChevronRight size={16} aria-hidden="true" /></Button>}</div>
+        <div className="attention-approvals"><div className="attention-title"><h3>Pending approvals</h3>{isAdmin && !approvalLoading && !approvalError && <Badge variant="warning">{approvals.length}</Badge>}</div>{!isAdmin ? <Empty>Approvals are managed by admins.</Empty> : approvalLoading ? <Loading label="pending approvals" /> : approvalError ? <Empty>Approvals could not be loaded.</Empty> : !approvals.length ? <Empty>No pending approvals.</Empty> : <ul className="attention-list">{approvals.slice(0, 3).map(row => <li key={row.requestId}><Link to={props.approvalsHref(row.requestId)} state={state}>{sentenceCase(row.action)} · {sentenceCase(row.entityType.replaceAll('_', ' '))}</Link></li>)}</ul>}{isAdmin && <Button asChild variant="ghost" className="attention-action"><Link to={props.approvalsHref()} state={state}>Review approvals <ChevronRight size={16} aria-hidden="true" /></Link></Button>}</div>
       </section>
     </div>
   </div>;

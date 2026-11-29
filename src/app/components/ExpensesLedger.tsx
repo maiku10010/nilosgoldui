@@ -1,3 +1,4 @@
+import { useSearchText, useViewParam } from "../viewState";
 import { useMemo, useState, type CSSProperties } from 'react';
 import { ChevronDown, Download, PenSquare, Plus, Search, Trash2 } from 'lucide-react';
 import { Bar, BarChart, CartesianGrid, Cell, LabelList, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
@@ -14,13 +15,15 @@ const displayDate = (date: string, month = false) => new Date(date + (month ? '-
 export function ExpensesLedger({ expenses, onAdd, onEdit, onDelete, payroll = false }: { payroll?: boolean; expenses: ExpenseRecord[]; onAdd: () => void; onEdit: (row: ExpenseRecord) => void; onDelete: (id: string) => void }) {
   const title = payroll ? "Payroll" : "Expenses";
   const entryName = payroll ? "payment" : "expense";
-  const [query, setQuery] = useState('');
-  const [categories, setCategories] = useState<string[]>([]);
-  const [start, setStart] = useState('');
-  const [end, setEnd] = useState('');
-  const [page, setPage] = useState(1);
-  const [size, setSize] = useState(25);
-  const [showAllMonths, setShowAllMonths] = useState(false);
+  const prefix = payroll ? "payment" : "expense";
+  const [query, setQuery] = useSearchText(prefix + "Search");
+  const [categories, setCategories] = useViewParam<string[]>(prefix + "Categories", []);
+  const validDate = (value: string) => !value || /^\d{4}-\d{2}-\d{2}$/.test(value) && !Number.isNaN(Date.parse(value));
+  const [start, setStart] = useViewParam<string>(prefix + "From", '', validDate);
+  const [end, setEnd] = useViewParam<string>(prefix + "To", '', validDate);
+  const [page, setPage] = useViewParam<number>(prefix + "Page", 1);
+  const [size, setSize] = useViewParam<number>(prefix + "Size", 25, value => [10, 25, 50, 100].includes(value));
+  const [showAllMonths, setShowAllMonths] = useViewParam<boolean>(prefix + "ShowAllMonths", false);
   const [collapsedDates, setCollapsedDates] = useState<Set<string>>(() => new Set());
   const invalidRange = !!start && !!end && start > end;
   const filtered = useMemo(() => selectExpenses(expenses, { query, categories, start, end }), [expenses, query, categories, start, end]);
@@ -33,7 +36,6 @@ export function ExpensesLedger({ expenses, onAdd, onEdit, onDelete, payroll = fa
   }), []);
   const monthlyChart = monthKeys.map(key => ({ key, month: new Date(`${key}-01T00:00:00`).toLocaleDateString('en-PH', { month: 'short' }), amount: monthly.get(key) ?? 0 }));
   const visibleMonths = showAllMonths ? monthlyChart : monthlyChart.filter(month => month.amount !== 0);
-  const selectedMonth = start && end && start.slice(0, 7) === end.slice(0, 7) ? start.slice(0, 7) : '';
   const hasMonthlyChartData = monthlyChart.some(month => month.amount > 0);
   const total = filtered.reduce((sum, row) => sum + row.amount, 0);
   const pages = Math.max(1, Math.ceil(filtered.length / size));
@@ -54,10 +56,13 @@ export function ExpensesLedger({ expenses, onAdd, onEdit, onDelete, payroll = fa
     });
   };
   const options = [...new Set([...expenseCategories, ...expenses.map(row => expenseCategory(row.category))])];
-  const selectMonth = (key: string) => {
+  const monthEnd = (key: string) => {
     const [year, month] = key.split('-').map(Number);
-    const lastDay = new Date(year, month, 0).getDate();
-    setStart(`${key}-01`); setEnd(`${key}-${String(lastDay).padStart(2, '0')}`); setPage(1);
+    return `${key}-${String(new Date(year, month, 0).getDate()).padStart(2, '0')}`;
+  };
+  const selectedMonth = visibleMonths.find(({ key }) => start === key + '-01' && end === monthEnd(key))?.key ?? '';
+  const selectMonth = (key: string) => {
+    setStart(`${key}-01`); setEnd(monthEnd(key)); setPage(1);
   };
   const download = () => {
     const url = URL.createObjectURL(new Blob([expensesCsv(filtered)], { type: 'text/csv;charset=utf-8;' }));
@@ -77,6 +82,12 @@ export function ExpensesLedger({ expenses, onAdd, onEdit, onDelete, payroll = fa
     <section className="expense-month-chart" aria-label={`Monthly ${title.toLowerCase()} totals for the last 12 months`}>
       <div className="expense-month-chart-heading">
         <div><span className="section-label">Monthly totals · select a month</span><p className="mt-1 text-xs text-muted-foreground">Last 12 months{payroll ? " · search applied" : " · categories and search applied"}{selectedMonth ? ` · Selected: ${displayDate(selectedMonth, true)}` : ''}</p></div>
+        {hasMonthlyChartData && <label className="expense-month-toggle">Month
+          <select className="rounded-md border border-border bg-card px-2 py-1" value={selectedMonth} onChange={event => { if (event.target.value) selectMonth(event.target.value); else { setStart(''); setEnd(''); setPage(1); } }}>
+            <option value="">No month selected</option>
+            {visibleMonths.map(month => <option key={month.key} value={month.key}>{displayDate(month.key, true)} ({money(month.amount)})</option>)}
+          </select>
+        </label>}
         <label className="expense-month-toggle"><input type="checkbox" checked={showAllMonths} onChange={event => setShowAllMonths(event.target.checked)} />Show all 12 months</label>
       </div>
       {!hasMonthlyChartData ? <p className="mt-3 text-sm text-muted-foreground">No {entryName}s in the last 12 months for the current filters.</p> :
@@ -86,7 +97,7 @@ export function ExpensesLedger({ expenses, onAdd, onEdit, onDelete, payroll = fa
             <XAxis dataKey="month" interval={0} axisLine={false} tickLine={false} tick={{ fill: 'var(--muted-foreground)', fontSize: 12 }} />
             <YAxis hide />
             <Tooltip cursor={{ fill: 'var(--muted)', opacity: .6 }} formatter={(value: number) => money(value)} labelFormatter={(_, payload) => payload?.[0]?.payload?.key ? displayDate(payload[0].payload.key, true) : ''} contentStyle={{ background: 'var(--card)', borderColor: 'var(--border)', color: 'var(--foreground)', borderRadius: 8, fontSize: 12 }} labelStyle={{ color: 'var(--foreground)' }} itemStyle={{ color: 'var(--foreground)' }} />
-            <Bar dataKey="amount" name={title} fill="var(--navy)" radius={[4, 4, 0, 0]} maxBarSize={40} cursor="pointer" onClick={(entry: any) => { const key = entry?.payload?.key ?? entry?.key; if (key) selectMonth(key); }}>
+            <Bar isAnimationActive={false} dataKey="amount" name={title} fill="var(--navy)" radius={[4, 4, 0, 0]} maxBarSize={40} cursor="pointer" onClick={(entry: any) => { const key = entry?.payload?.key ?? entry?.key; if (key) selectMonth(key); }}>
               {visibleMonths.map(month => <Cell key={month.key} fill={month.key === selectedMonth ? 'var(--gold)' : 'var(--navy)'} />)}
               <LabelList dataKey="amount" position="top" offset={8} formatter={(value: number) => value ? compactMoney(value) : ''} fill="var(--foreground)" fontSize={12} fontWeight={500} />
             </Bar>

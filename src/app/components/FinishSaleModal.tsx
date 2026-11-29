@@ -107,7 +107,7 @@ export function FinishSaleModal({ job, inventory, onClose, onFinish }: Props) {
         </div>
         <DialogFooter className="finish-sale-footer">
           <Button variant="secondary" disabled={isSubmitting} onClick={onClose}>Cancel</Button>
-          <Button type="submit" variant="primary" disabled={isSubmitting || hasErrors}>{isSubmitting && <LoaderCircle size={16} className="animate-spin" aria-hidden="true" />}{isSubmitting ? "Finishing sale…" : "Finish sale"}</Button>
+          <Button type="submit" variant="primary" disabled={isSubmitting || hasErrors}>{isSubmitting && <LoaderCircle size={16} className="motion-safe:animate-spin" aria-hidden="true" />}{isSubmitting ? "Finishing sale…" : "Finish sale"}</Button>
         </DialogFooter>
       </form>
     </DialogContent>

@@ -1,3 +1,4 @@
+import { useSearchText, useViewParam } from "../viewState";
 import { Fragment, useMemo, useState } from "react";
 import { recordDay, recordDayLabel } from "../../recordDay";
 import { ArrowUpDown, ChevronDown, ChevronRight, ChevronUp, PenSquare, Search, Trash2 } from "lucide-react";
@@ -24,17 +25,19 @@ export function JobsTable<T extends JobTableRecord>({ jobs, onEdit, onDelete, on
   jobs: T[]; onEdit: (job: T) => void; onDelete: (job: T) => void;
   onApprove: (job: T) => void; onReady: (job: T) => void; onFinish: (job: T) => void;
 }) {
-  const [query, setQuery] = useState("");
-  const [filter, setFilter] = useState<JobFilter>("all");
-  const [typeFilter, setTypeFilter] = useState("all");
-  const [missingCostsOnly, setMissingCostsOnly] = useState(false);
-  const [sort, setSort] = useState<{ key: JobSortKey; direction: 1 | -1 }>({ key: "jobId", direction: -1 });
-  const [page, setPage] = useState(1);
-  const [pageSize, setPageSize] = useState(25);
+  const [query, setQuery] = useSearchText("jobSearch");
+  const [filter, setFilter] = useViewParam<JobFilter>("jobStatus", "all", value => filters.some(item => item.value === value));
+  const [typeFilter, setTypeFilter] = useViewParam<string>("jobType", "all", value => value === "all" || typeFilters.includes(value));
+  const [missingCostsOnly, setMissingCostsOnly] = useViewParam<boolean>("jobMissingCosts", false);
+  const [sortKey, setSortKey] = useViewParam<JobSortKey>("jobSort", "jobId", value => columns.some(column => column.key === value));
+  const [ascending, setAscending] = useViewParam<boolean>("jobAscending", false);
+  const [page, setPage] = useViewParam<number>("jobPage", 1);
+  const [pageSize, setPageSize] = useViewParam<number>("jobSize", 25, value => [10, 25, 50].includes(value));
   const [expanded, setExpanded] = useState<Set<string>>(new Set());
-  const result = useMemo(() => selectJobs(jobs, { query, filter, type: typeFilter, missingCostsOnly, sortKey: sort.key, direction: sort.direction, page, pageSize }), [jobs, query, filter, typeFilter, missingCostsOnly, sort, page, pageSize]);
+  const result = useMemo(() => selectJobs(jobs, { query, filter, type: typeFilter, missingCostsOnly, sortKey, direction: ascending ? 1 : -1, page, pageSize }), [jobs, query, filter, typeFilter, missingCostsOnly, sortKey, ascending, page, pageSize]);
   const toggleSort = (key: JobSortKey) => {
-    setSort(current => ({ key, direction: current.key === key && current.direction === 1 ? -1 : 1 }));
+    setSortKey(key);
+    setAscending(sortKey !== key || !ascending);
     setPage(1);
   };
   return <div className="space-y-4">
@@ -68,10 +71,10 @@ export function JobsTable<T extends JobTableRecord>({ jobs, onEdit, onDelete, on
         <colgroup><col className="jobs-id-column" /><col className="jobs-client-column" /><col className="jobs-type-column" /><col className="jobs-staff-column" />
           <col /><col /><col /><col className="jobs-margin-column" /><col className="jobs-status-column" /><col className="jobs-actions-column" /></colgroup>
         <thead><tr>{columns.map(column => <th key={column.key} scope="col"
-          aria-sort={sort.key === column.key ? sort.direction === 1 ? "ascending" : "descending" : "none"}>
+          aria-sort={sortKey === column.key ? ascending ? "ascending" : "descending" : "none"}>
           <Button variant="ghost" className={`h-9 w-full gap-1 px-0 text-xs text-muted-foreground ${column.numeric ? "justify-end" : "justify-start"}`}
             onClick={() => toggleSort(column.key)}>
-            {column.label}{sort.key === column.key ? sort.direction === 1 ? <ChevronUp size={14} aria-hidden="true" /> : <ChevronDown size={14} aria-hidden="true" /> : <ArrowUpDown size={14} aria-hidden="true" className="opacity-50" />}
+            {column.label}{sortKey === column.key ? ascending ? <ChevronUp size={14} aria-hidden="true" /> : <ChevronDown size={14} aria-hidden="true" /> : <ArrowUpDown size={14} aria-hidden="true" className="opacity-50" />}
           </Button>
         </th>)}<th scope="col">Actions</th></tr></thead>
         <tbody>{result.rows.map((job, index) => {

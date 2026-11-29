@@ -11,13 +11,13 @@ const fromISO = (value: string) => {
 };
 const toISO = (date: Date) => `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
 
-export function DatePicker({ value, onChange, min, max, label = "Date", disabled = false }: {
-  value: string; onChange: (value: string) => void; min?: string; max?: string; label?: string; disabled?: boolean;
+export function DatePicker({ value, onChange, min, max, label = "Date", disabled = false, id, "aria-describedby": describedBy }: {
+  value: string; onChange: (value: string) => void; min?: string; max?: string; label?: string; disabled?: boolean; id?: string; "aria-describedby"?: string;
 }) {
   const [open, setOpen] = useState(false);
   const selected = fromISO(value);
   return <Popover open={open} onOpenChange={setOpen}>
-    <PopoverTrigger asChild><Button variant="secondary" disabled={disabled} className="single-date-trigger" aria-label={`${label}: ${selected?.toLocaleDateString("en-PH", { month: "short", day: "numeric", year: "numeric" }) ?? "Select date"}`}>
+    <PopoverTrigger asChild><Button id={id} aria-describedby={describedBy} variant="secondary" disabled={disabled} className="single-date-trigger" aria-label={`${label}: ${selected?.toLocaleDateString("en-PH", { month: "short", day: "numeric", year: "numeric" }) ?? "Select date"}`}>
       <CalendarDays size={16} aria-hidden="true" />{selected?.toLocaleDateString("en-PH", { month: "short", day: "numeric", year: "numeric" }) ?? "Select date"}
     </Button></PopoverTrigger>
     <PopoverContent className="single-date-popover" align="start">

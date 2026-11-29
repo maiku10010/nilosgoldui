@@ -1,3 +1,4 @@
+import { useViewParam } from "../viewState";
 import { ChevronDown } from "lucide-react";
 import { useEffect, useState, type FormEvent, type ReactNode } from "react";
 import { Button } from "./ui/button";
@@ -20,6 +21,11 @@ type DailyPay = { dailyRate: string; daysWorked: string };
 
 const money = new Intl.NumberFormat("en-PH", { style: "currency", currency: "PHP" });
 const manilaToday = () => new Intl.DateTimeFormat("sv-SE", { timeZone: "Asia/Manila", dateStyle: "short" }).format(new Date());
+const payrollDate = new Intl.DateTimeFormat("en-PH", { dateStyle: "medium", timeZone: "UTC" });
+const formatPayrollDate = (value: string) => {
+  const date = new Date(value.slice(0, 10) + "T00:00:00Z");
+  return Number.isNaN(date.getTime()) ? "Date unavailable" : payrollDate.format(date);
+};
 const field = "h-9 rounded-md border border-input bg-background px-3 text-sm";
 
 export function PayrollView({ baseUrl, apiFetch, legacy, onExpenseChange }: {
@@ -29,8 +35,10 @@ export function PayrollView({ baseUrl, apiFetch, legacy, onExpenseChange }: {
     removedExpenseId?: string;
   }) => void;
 }) {
-  const [month, setMonth] = useState(() => manilaToday().slice(0, 7));
-  const [showLegacy, setShowLegacy] = useState(false);
+  const currentYear = Number(manilaToday().slice(0, 4));
+  const [month, setMonth] = useViewParam("payrollMonth", manilaToday().slice(0, 7), value =>
+    /^\d{4}-(0[1-9]|1[0-2])$/.test(value) && Number(value.slice(0, 4)) >= currentYear - 28 && Number(value.slice(0, 4)) <= currentYear + 1);
+  const [showLegacy, setShowLegacy] = useViewParam<boolean>("payrollLedger", false);
   const [records, setRecords] = useState<EmployeePayroll[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
@@ -40,6 +48,7 @@ export function PayrollView({ baseUrl, apiFetch, legacy, onExpenseChange }: {
   useEffect(() => {
     if (showLegacy) return;
     const controller = new AbortController();
+    setLoading(true);
     setError("");
     apiFetch(`${baseUrl}/payroll?month=${month}`, { signal: controller.signal, cache: "no-store" })
       .then(async response => {
@@ -54,7 +63,6 @@ export function PayrollView({ baseUrl, apiFetch, legacy, onExpenseChange }: {
 
   const year = Number(month.slice(0, 4));
   const monthNumber = Number(month.slice(5));
-  const currentYear = Number(manilaToday().slice(0, 4));
   return <div className="space-y-4">
     {showLegacy ? <Button variant="secondary" onClick={() => { setLoading(true); setShowLegacy(false); }}>Back to monthly payroll</Button> : <PageHeader title="Payroll" description="Review labor earnings by sale and record monthly payroll." action={
       <Button variant="secondary" onClick={() => setShowLegacy(true)}>
@@ -191,7 +199,7 @@ function PayrollEmployee({ record, month, save }: {
       </dl>
       {record.advances.length > 0 && <div className="text-sm">
         <h3 className="font-medium">Cash advances recorded this month</h3>
-        <ul className="mt-1 space-y-1 text-muted-foreground">{record.advances.map(advance => <li key={advance.id} className="flex justify-between gap-3"><span>{advance.date.slice(0, 10)}</span><span>{money.format(Number(advance.amount))}</span></li>)}</ul>
+        <ul className="mt-1 space-y-1 text-muted-foreground">{record.advances.map(advance => <li key={advance.id} className="flex justify-between gap-3"><span>{formatPayrollDate(advance.date)}</span><span>{money.format(Number(advance.amount))}</span></li>)}</ul>
       </div>}
       <form onSubmit={submit} className="space-y-2 border-t border-border pt-3">
         <fieldset disabled={pending || savingBasis} className="flex flex-wrap items-end gap-3">

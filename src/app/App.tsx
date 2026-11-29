@@ -21,7 +21,10 @@ import { salePaymentSummary } from "../moneyInput";
 import { paymentStatus, isSalesRecord, pickupLabel } from "../saleStatus";
 import { costingSummary, goldStockError, goldStockSources, jobMaterialSource, gramsToMilligrams, milligramsToGrams } from "../goldStock";
 import { roundTwo } from "../rounding";
-import { Children, Fragment, isValidElement, useState, useEffect, useMemo, useRef, createContext, useContext } from "react";
+import { BrowserRouter, Link, useLocation, useNavigate } from "react-router";
+import * as Tabs from "@radix-ui/react-tabs";
+import { useViewParam } from "./viewState";
+import { Children, cloneElement, useId, Fragment, isValidElement, useState, useEffect, useMemo, useRef, createContext, useContext } from "react";
 import goldsmithLogo from "../assets/nilosgold_logo.jpg";
 import {
   Search, Plus, X, Crown, TrendingDown, Download, Info,
@@ -189,6 +192,16 @@ const TABS = [
   "INQUIRIES", "EXPENSES", "PROFIT_ANALYSIS", "PAYROLL", "APPROVALS", "AUDIT_LOGS", "USERS", "CHANGE_PASSWORD",
 ] as const;
 type Tab = (typeof TABS)[number];
+const adminTabs: readonly Tab[] = ["PROFIT_ANALYSIS", "PAYROLL", "APPROVALS", "AUDIT_LOGS", "USERS"];
+
+function viewHref(destination: Tab, search: string, requestId?: string) {
+  const params = new URLSearchParams(search);
+  if (destination === "DASHBOARD") params.delete("view");
+  else params.set("view", destination.toLowerCase().replaceAll("_", "-"));
+  if (requestId) params.set("request", requestId);
+  else params.delete("request");
+  return "?" + params.toString();
+}
 
 // ── shared ui primitives ────────────────────────────────────────────────────
 
@@ -234,7 +247,7 @@ function Modal({ title, onClose, onSubmit, children, submitLabel = "Save entry",
             <X size={16} />
           </Button>
         </div>
-        <form noValidate onSubmit={handleFormSubmit} onChangeCapture={handleFieldChange} className={`${stickyLayout ? "modal-form-pinned" : "p-6 space-y-4 overflow-y-auto"} ${formClassName}`}>
+        <form noValidate onSubmit={handleFormSubmit} onChangeCapture={handleFieldChange} className={`${stickyLayout ? "modal-form-pinned" : "p-6 space-y-4 overflow-y-auto overscroll-contain"} ${formClassName}`}>
           <FieldErrorsContext.Provider value={fieldErrors}>{stickyLayout ? <div className="modal-scroll-body">{children}</div> : children}</FieldErrorsContext.Provider>
           <div className={stickyLayout ? "modal-pinned-footer" : "flex gap-3 pt-2"}>
             <Button variant="secondary" type="button" onClick={onClose}
@@ -243,7 +256,7 @@ function Modal({ title, onClose, onSubmit, children, submitLabel = "Save entry",
             </Button>
             <Button variant="primary" type="submit" disabled={isSubmitting || submitDisabled}
               className={`${stickyLayout ? "" : "flex-1"} text-sm disabled:cursor-not-allowed`}>
-              {isSubmitting ? "Saving..." : submitLabel}
+              {isSubmitting ? "Saving…" : submitLabel}
             </Button>
           </div>
           {footerNote && <div className="modal-footer-note">{footerNote}</div>}
@@ -262,12 +275,28 @@ function FF({ label, children, helper }: { label: string; children: React.ReactN
   const fieldKey = sentenceCase(label);
   const error = fieldErrors[fieldKey];
   const required = requiresValue(children);
+  const id = useId();
+  let controlId: string | undefined;
+  const bindControl = (nodes: React.ReactNode): React.ReactNode => Children.map(nodes, node => {
+    if (controlId || !isValidElement<React.HTMLAttributes<HTMLElement>>(node)) return node;
+    if (["input", "select", "textarea", ContactInput, CurrencyInput, DatePicker].some(type => type === node.type)) {
+      controlId = node.props.id ?? id;
+      const describedBy = [node.props["aria-describedby"], helper && id + "-hint", error && id + "-error"].filter(Boolean).join(" ");
+      return cloneElement(node, { id: controlId, "aria-describedby": describedBy || undefined, "aria-invalid": error ? true : node.props["aria-invalid"] });
+    }
+    if ((typeof node.type === "string" || node.type === Fragment) && node.props.children) {
+      return cloneElement(node, {}, bindControl(node.props.children));
+    }
+    return node;
+  });
+  const content = bindControl(children);
+  const Label = controlId ? "label" : "span";
   return (
     <div className="form-field" data-field={fieldKey}>
-      <label className="block text-xs font-sans text-muted-foreground section-label mb-1">{fieldKey}{required && <span className="required-marker" aria-hidden="true"> *</span>}</label>
-      {children}
-      {helper && <p className="mt-1 text-xs text-muted-foreground">{helper}</p>}
-      {error && <p className="field-error" role="alert">{error}</p>}
+      <Label htmlFor={controlId} className="block text-xs font-sans text-muted-foreground section-label mb-1">{fieldKey}{required && <span className="required-marker" aria-hidden="true"> *</span>}</Label>
+      {content}
+      {helper && <p id={id + "-hint"} className="mt-1 text-xs text-muted-foreground">{helper}</p>}
+      {error && <p id={id + "-error"} className="field-error" role="alert">{error}</p>}
     </div>
   );
 }
@@ -328,7 +357,7 @@ const tdr = tdc + " text-right tabular-nums";
 
 function TRow({ children, onClick }: { children: React.ReactNode; onClick?: () => void }) {
   return (
-    <tr onClick={e => { if (onClick && !(e.target as HTMLElement).closest("button")) onClick(); }} onKeyDown={e => { if (onClick && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); onClick(); } }} tabIndex={onClick ? 0 : undefined} className={`hover:bg-muted/40 dark:hover:bg-muted/25 transition-colors ${onClick ? "cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring" : ""}`}>
+    <tr onClick={e => { if (onClick && !(e.target as Element).closest("button, a, input, select, textarea, label")) onClick(); }} className={`hover:bg-muted/40 dark:hover:bg-muted/25 transition-colors ${onClick ? "cursor-pointer" : ""}`}>
       {children}
     </tr>
   );
@@ -361,7 +390,7 @@ function BrandLogo({ className = "" }: { className?: string }) {
   const [failed, setFailed] = useState(false);
   return failed
     ? <div className={`rounded-xl bg-primary text-primary-foreground flex items-center justify-center ${className}`}><Crown size={20} /></div>
-    : <img src={goldsmithLogo} alt="Nilo's Goldsmith" onError={() => setFailed(true)} className={`rounded-xl object-contain bg-card ${className}`} />;
+    : <img src={goldsmithLogo} alt="Nilo's Goldsmith" width={2048} height={2048} onError={() => setFailed(true)} className={`rounded-xl object-contain bg-card ${className}`} />;
 }
 
 function TableWrap({ children }: { children: React.ReactNode }) {
@@ -543,7 +572,7 @@ function DailySalesView({ sales, jobCosts, onUpdate, onDelete, onJobs, isAdmin }
         <th className={thc}>Job status</th><th className={thc}>Payment</th><th className={thc}>Actions</th>
       </tr></thead>
       <tbody>{visibleSales.map(s => <TRow key={s.id} onClick={() => setSelectedSale(s)}>
-        <td className={tdc + " h-11 !py-1"}>{fmtDate(s.date)}</td><td className={tdc + " h-11 !py-1 text-muted-foreground"}><Button variant="ghost" className="h-8 px-1 font-mono text-xs" onClick={event => { event.stopPropagation(); setSelectedSale(s); }}>{s.invoiceId}</Button></td><td className={tdc + " h-11 !py-1 font-medium"}>{s.clientName}</td><td className={tdc + " h-11 !py-1 text-muted-foreground"}>{formatContact(s.contactNum)}</td>
+        <td className={tdc + " h-11 !py-1"}>{fmtDate(s.date)}</td><td className={tdc + " h-11 !py-1 text-muted-foreground"}><Button variant="ghost" aria-label={`View invoice ${s.invoiceId}`} className="h-8 px-1 font-mono text-xs" onClick={event => { event.stopPropagation(); setSelectedSale(s); }}>{s.invoiceId}</Button></td><td className={tdc + " h-11 !py-1 font-medium"}>{s.clientName}</td><td className={tdc + " h-11 !py-1 text-muted-foreground"}>{formatContact(s.contactNum)}</td>
         <td className={tdc + " h-11 !py-1"}><Badge variant="neutral">{sentenceCase(s.serviceType)}</Badge></td><td className={tdc + " font-mono"}>{s.staffId || "—"}</td><td className={tdr + " h-11 !py-1"}>{php(s.price)}</td><td className={tdr + " h-11 !py-1"}>{php(s.payment)}</td><td className={tdr + " h-11 !py-1"}>{balanceValue(s.balance)}</td><td className={tdc + " h-11 !py-1"}><span className="relative inline-flex rounded-md focus-within:ring-2 focus-within:ring-ring"><Badge variant={["Finished", "Released"].includes(selectedStatus(s, jobCosts)) ? "success" : "warning"}>{pickupLabel(selectedStatus(s, jobCosts))}</Badge><select aria-label={`Job status for ${s.invoiceId}`} title="Change job status" className="absolute inset-0 h-full w-full cursor-pointer opacity-0 disabled:cursor-default" value={selectedStatus(s, jobCosts)} disabled={updatingStatus !== null || !s.jobCostId} onClick={event => event.stopPropagation()} onChange={event => changeJobStatus(s, event.target.value)}>
           <option value="In Progress">In progress</option><option value="Ready for Pickup">Ready for pickup</option><option value="Released">Taken / Released</option><option value="Finished">Finished</option>
         </select></span></td><td className={tdc + " h-11 !py-1"}><Badge variant={hasBalance(s.balance) ? "warning" : "success"}>{paymentStatus(s.price, s.payment)}</Badge></td>
@@ -568,7 +597,7 @@ function DailySalesView({ sales, jobCosts, onUpdate, onDelete, onJobs, isAdmin }
           <div className="grid grid-cols-2 gap-4">
             <FF label="Invoice #"><input aria-label="Invoice number" className={ic} value={form.invoiceId} readOnly /></FF>
             <FF label="Client name"><input aria-label="Client name" className={ic} value={form.clientName} readOnly /></FF>
-            <div className="col-span-2"><FF label="Contact #"><ContactInput aria-label="Contact number" className={ic} value={form.contactNum} onChange={contactNum => setForm(f => ({ ...f, contactNum }))} required /></FF></div>
+            <div className="col-span-2"><FF label="Contact #"><ContactInput className={ic} value={form.contactNum} onChange={contactNum => setForm(f => ({ ...f, contactNum }))} required /></FF></div>
           </div>
         </fieldset>
         <fieldset className="sale-edit-group" disabled={isSubmitting}><legend>Payment</legend>
@@ -981,7 +1010,7 @@ function GoldInventoryView({ inventory, goldRate, onAdd, onUpdate, onDelete, isA
 function InquiriesView({ inquiries, onAdd, onUpdate, onDelete, onStartCosting }: { inquiries: Inquiry[]; onAdd: (i: Inquiry) => void; onUpdate: (i: Inquiry) => void; onDelete: (id: string) => void; onStartCosting: (id: string) => void }) {
   const [q, setQ] = useState("");
   const [sort, setSort] = useState<SortSpec>({ key: "date", direction: -1 });
-  const [activeStatus, setActiveStatus] = useState("All");
+  const [activeStatus, setActiveStatus] = useViewParam<string>("inquiryStatus", "All", value => ["All", "Pending", "Quoted", "Converted to job", "Closed"].includes(value));
   const [paymentFilter, setPaymentFilter] = useState("all");
   const [selectedInquiry, setSelectedInquiry] = useState<Inquiry | null>(null);
   const toggleSort = (key: string) => setSort(s => ({ key, direction: s.key === key ? (s.direction === 1 ? -1 : 1) : 1 }));
@@ -992,6 +1021,7 @@ function InquiriesView({ inquiries, onAdd, onUpdate, onDelete, onStartCosting }:
   const [form, setForm] = useState({ customerName: "", contactInfo: "", email: "", details: "", category: "", quotedPrice: "", isFullyPaid: false, status: "Pending" as InqStatus });
   const inquiryStatus = (inquiry: Inquiry) => inquiryBucket(inquiry.status, inquiry.quotedPrice);
   const statusForTab = (inquiry: Inquiry, tab: string) => inquiryMatchesTab(inquiry.status, inquiry.quotedPrice, tab);
+  const [page, setPage] = useViewParam<number>("inquiryPage", 1);
   const tabs = ["All", "Pending", "Quoted", "Converted to job", "Closed"];
   const counts = Object.fromEntries(tabs.map(tab => [tab, inquiries.filter(inquiry => statusForTab(inquiry, tab)).length]));
   const filtered = sortRecords(useMemo(() => inquiries.filter(i =>
@@ -1038,14 +1068,18 @@ function InquiriesView({ inquiries, onAdd, onUpdate, onDelete, onStartCosting }:
     submittingRef.current = false;
   };
 
+  const currentPage = resultPage(page, filtered.length);
+  const visibleInquiries = filtered.slice((currentPage - 1) * reviewPageSize, currentPage * reviewPageSize);
   return <div className="space-y-4">
     <PageHeader title="Inquiries" description="Manage customer requests and prepare new jobs." action={<AddBtn onClick={() => { resetForm(); setEditingId(null); setOpen(true); }} label="Add inquiry" />} />
+    <Tabs.Root value={activeStatus} onValueChange={value => { setActiveStatus(value); setPage(1); }} className="space-y-4">
     <div className="flex flex-wrap items-center justify-between gap-3">
-      <div role="tablist" aria-label="Inquiry status" className="flex flex-wrap gap-2">
-        {tabs.map(tab => <Button key={tab} role="tab" aria-selected={activeStatus === tab} variant={activeStatus === tab ? "secondary" : "ghost"} onClick={() => setActiveStatus(tab)} className="gap-2 text-sm">{tab}<span className="text-xs tabular-nums text-muted-foreground">{counts[tab]}</span></Button>)}
-      </div>
-      <div className="flex flex-wrap items-center gap-3"><select aria-label="Filter inquiries by payment" className={ic + " w-auto"} value={paymentFilter} onChange={event => setPaymentFilter(event.target.value)}><option value="all">All payments</option><option value="paid">Paid</option><option value="unpaid">Unpaid</option></select><SearchBar value={q} onChange={setQ} placeholder="Search client, service type…" /></div>
+      <Tabs.List aria-label="Inquiry status" className="flex flex-wrap gap-2">
+        {tabs.map(tab => <Tabs.Trigger key={tab} value={tab} asChild><Button variant={activeStatus === tab ? "secondary" : "ghost"} className="gap-2 text-sm">{tab}<span className="text-xs tabular-nums text-muted-foreground">{counts[tab]}</span></Button></Tabs.Trigger>)}
+      </Tabs.List>
+      <div className="flex flex-wrap items-center gap-3"><select aria-label="Filter inquiries by payment" className={ic + " w-auto"} value={paymentFilter} onChange={event => { setPaymentFilter(event.target.value); setPage(1); }}><option value="all">All payments</option><option value="paid">Paid</option><option value="unpaid">Unpaid</option></select><SearchBar value={q} onChange={value => { setQ(value); setPage(1); }} placeholder="Search client, service type…" /></div>
     </div>
+    <Tabs.Content value={activeStatus} className="space-y-4">
     {inquiries.length === 0 ? <div className="flex min-h-72 flex-col items-center justify-center rounded-xl border border-dashed border-border bg-card px-6 py-10 text-center">
       <div className="mb-4 flex h-12 w-12 items-center justify-center rounded-full bg-muted text-muted-foreground"><MessageSquare size={22} /></div>
       <h2 className="text-xl font-semibold">No inquiries yet</h2>
@@ -1060,9 +1094,9 @@ function InquiriesView({ inquiries, onAdd, onUpdate, onDelete, onStartCosting }:
           <SortableHeader label="Quoted price" sortKey="quotedPrice" sort={sort} onSort={toggleSort} />
           <SortableHeader label="Paid" sortKey="isFullyPaid" sort={sort} onSort={toggleSort} /><SortableHeader label="Status" sortKey="status" sort={sort} onSort={toggleSort} /><th className={thc + " w-56 text-right"}>Actions</th>
         </tr></thead>
-        <tbody>{filtered.map((i, index) => <Fragment key={i.inquiryId}>{(index === 0 || recordDay(filtered[index - 1].date) !== recordDay(i.date)) && <tr className="record-day"><th colSpan={7} scope="rowgroup">{recordDayLabel(recordDay(i.date))}</th></tr>}<TRow onClick={() => setSelectedInquiry(i)}>
+        <tbody>{visibleInquiries.map((i, index) => <Fragment key={i.inquiryId}>{(index === 0 || recordDay(visibleInquiries[index - 1].date) !== recordDay(i.date)) && <tr className="record-day"><th colSpan={7} scope="rowgroup">{recordDayLabel(recordDay(i.date))}</th></tr>}<TRow onClick={() => setSelectedInquiry(i)}>
           <td className={tdc}>{fmtDate(i.date)}</td>
-          <td className={tdc + " truncate font-medium"} title={i.customerName}>{i.customerName}</td>
+          <td className={tdc + " font-medium"}><button type="button" className="block max-w-full truncate text-left text-primary-text underline-offset-2 hover:underline" title={i.customerName} onClick={() => setSelectedInquiry(i)}>{i.customerName || i.inquiryId}</button></td>
           <td className={tdc + " truncate"} title={i.category}>{i.category}</td>
           <td className={tdr}>{php(i.quotedPrice)}</td>
           <td className={tdc}><Badge variant={i.isFullyPaid ? "success" : "neutral"} status={i.isFullyPaid ? "Fully Paid" : "Unpaid"} /></td>
@@ -1074,6 +1108,9 @@ function InquiriesView({ inquiries, onAdd, onUpdate, onDelete, onStartCosting }:
         </TRow></Fragment>)}</tbody>
       </table>
     </div>}
+    <ResultsPagination page={currentPage} total={filtered.length} label="inquiries" onChange={setPage} />
+    </Tabs.Content>
+    </Tabs.Root>
     <Sheet open={!!selectedInquiry} onOpenChange={open => { if (!open) setSelectedInquiry(null); }}>
       <SheetContent side="right" className="w-full overflow-y-auto sm:max-w-md">
         {selectedInquiry && <>
@@ -1298,8 +1335,8 @@ function ProfitAnalysisView({ sales, jobCosts, expenses, onRefresh }: { sales: S
               <XAxis dataKey="month" tick={{ fill: "var(--muted-foreground)", fontSize: 12, fontFamily: "Inter" }} axisLine={false} tickLine={false} tickMargin={12} />
               <YAxis width={64} tick={{ fill: "var(--muted-foreground)", fontSize: 12, fontFamily: "Inter" }} axisLine={false} tickLine={false} tickFormatter={v => "₱" + new Intl.NumberFormat("en", { notation: "compact", maximumFractionDigits: 1 }).format(v)} />
               <Tooltip content={<ChartTip />} cursor={{ fill: "var(--muted)", opacity: 0.5 }} />
-              <Bar dataKey="revenue" name="Revenue" fill="var(--primary)" radius={[3, 3, 0, 0]} maxBarSize={32} />
-              <Bar dataKey="cost" name="Job cost" fill="var(--chart-2)" radius={[3, 3, 0, 0]} maxBarSize={32} />
+              <Bar isAnimationActive={false} dataKey="revenue" name="Revenue" fill="var(--primary)" radius={[3, 3, 0, 0]} maxBarSize={32} />
+              <Bar isAnimationActive={false} dataKey="cost" name="Job cost" fill="var(--chart-2)" radius={[3, 3, 0, 0]} maxBarSize={32} />
             </BarChart>
           </ResponsiveContainer>
         </section>
@@ -1347,7 +1384,7 @@ function ProfitAnalysisView({ sales, jobCosts, expenses, onRefresh }: { sales: S
           <div className="relative col-span-12 mx-auto h-[260px] w-[260px] max-w-full lg:col-span-5" role="img" aria-label={`Expense share by category: ${expenseDonut.map(category => `${category.name} ${expenseShare(category.value).toFixed(1)}%`).join(", ")}`}>
             <ResponsiveContainer width="100%" height="100%">
               <PieChart>
-                <Pie data={expenseDonut} cx="50%" cy="50%" innerRadius={83} outerRadius={115} paddingAngle={2} dataKey="value" nameKey="name" stroke="var(--card)" strokeWidth={2}>
+                <Pie isAnimationActive={false} data={expenseDonut} cx="50%" cy="50%" innerRadius={83} outerRadius={115} paddingAngle={2} dataKey="value" nameKey="name" stroke="var(--card)" strokeWidth={2}>
                   {expenseDonut.map((category, index) => <Cell key={`${index}-${category.name}`} fill={category.color} />)}
                 </Pie>
                 <Tooltip content={<ChartTip />} />
@@ -1402,10 +1439,31 @@ function ProfitAnalysisView({ sales, jobCosts, expenses, onRefresh }: { sales: S
 }
 
 // ── header kpi card ─────────────────────────────────────────────────────────
-function ApprovalQueueView({ onResolved, onPendingCountChange }: { onResolved: () => void; onPendingCountChange: (count: number) => void }) {
+const reviewPageSize = 25;
+const resultPageCount = (total: number) => Math.max(1, Math.ceil(total / reviewPageSize));
+const resultPage = (page: number, total: number) => Math.min(page, resultPageCount(total));
+
+function ResultsPagination({ page, total, label, onChange }: { page: number; total: number; label: string; onChange: (page: number) => void }) {
+  const pages = resultPageCount(total);
+  if (pages === 1) return null;
+  return <div className="expense-pagination">
+    <p role="status">{(page - 1) * reviewPageSize + 1}–{Math.min(page * reviewPageSize, total)} of {total} {label}</p>
+    <Button variant="secondary" disabled={page <= 1} onClick={() => onChange(page - 1)}>Previous</Button>
+    <span>Page {page} of {pages}</span>
+    <Button variant="secondary" disabled={page >= pages} onClick={() => onChange(page + 1)}>Next</Button>
+  </div>;
+}
+
+const approvalStatuses = ["PENDING", "APPROVED", "REJECTED"] as const;
+type ApprovalStatus = typeof approvalStatuses[number];
+
+function ApprovalQueueView({ requestId, onResolved, onPendingCountChange }: { requestId: string | null; onResolved: () => void; onPendingCountChange: (count: number) => void }) {
   const [rows, setRows] = useState<any[]>([]);
   const [error, setError] = useState("");
-  const [activeTab, setActiveTab] = useState<"PENDING" | "APPROVED" | "REJECTED">("PENDING");
+  const [activeTab, setActiveTab] = useViewParam<ApprovalStatus>("approvalStatus", "PENDING", value => approvalStatuses.includes(value));
+  const [page, setPage] = useViewParam<number>("approvalPage", 1);
+  const [loading, setLoading] = useState(true);
+  const { search, state } = useLocation();
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [rejecting, setRejecting] = useState<any | null>(null);
   const [rejectReason, setRejectReason] = useState("");
@@ -1416,7 +1474,7 @@ function ApprovalQueueView({ onResolved, onPendingCountChange }: { onResolved: (
     const requests = asRows(data);
     setRows(requests); setError("");
     onPendingCountChange(requests.filter(row => row.status === "PENDING").length);
-  }).catch(err => setError(readableError(err instanceof Error ? err.message : "Approval requests could not be loaded.")));
+  }).catch(err => setError(readableError(err instanceof Error ? err.message : "Approval requests could not be loaded."))).finally(() => setLoading(false));
   useEffect(() => { void load(); }, []);
   const undo = async (row: any) => {
     try {
@@ -1435,44 +1493,58 @@ function ApprovalQueueView({ onResolved, onPendingCountChange }: { onResolved: (
       else notify(data.message ?? "Change rejected.");
       await load();
       onResolved();
-    } catch (err) { alert(err instanceof Error ? err.message : "Approval could not be completed."); }
+      return true;
+    } catch (err) { notify(err instanceof Error ? err.message : "Approval could not be completed."); return false; }
   };
   const counts = { PENDING: rows.filter(row => row.status === "PENDING").length, APPROVED: rows.filter(row => row.status === "APPROVED").length, REJECTED: rows.filter(row => row.status === "REJECTED").length };
-  const visibleRows = rows.filter(row => row.status === activeTab);
-  const pendingVisible = visibleRows.filter(row => row.status === "PENDING");
+  const matchingRows = rows.filter(row => requestId ? row.requestId === requestId : row.status === activeTab);
+  const currentPage = resultPage(page, matchingRows.length);
+  const visibleRows = matchingRows.slice((currentPage - 1) * reviewPageSize, currentPage * reviewPageSize);
   const toggleSelection = (requestId: string) => setSelected(current => { const next = new Set(current); next.has(requestId) ? next.delete(requestId) : next.add(requestId); return next; });
   const approveSelected = async () => {
-    const targets = pendingVisible.filter(row => selected.has(row.requestId));
+    const targets = matchingRows.filter(row => row.status === "PENDING" && selected.has(row.requestId));
     if (!targets.length) return;
     setBusy(true);
-    let completed = 0;
-    for (const row of targets) { try { await resolve(row, "approve"); completed++; } catch { /* individual errors are toasted */ } }
-    setSelected(new Set()); setBusy(false);
-    if (completed > 1) notify(`${completed} requests approved.`);
+    try {
+      const remaining = new Set(selected);
+      for (const row of targets) {
+        if (await resolve(row, "approve")) remaining.delete(row.requestId);
+      }
+      setSelected(remaining);
+    } finally {
+      setBusy(false);
+    }
   };
   return <div className="space-y-4">
-    <PageHeader title="Approvals" description="Staff edits and archive requests leave records unchanged until approved." action={<Button variant="secondary" onClick={load}>Refresh</Button>} />
-    {error && <p className="rounded-lg bg-danger-tint p-3 text-sm text-danger">{error}</p>}
-    <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border">
-      <div role="tablist" aria-label="Approval status" className="flex gap-1">{(["PENDING", "APPROVED", "REJECTED"] as const).map(status => <button key={status} role="tab" aria-selected={activeTab === status} onClick={() => { setActiveTab(status); setSelected(new Set()); }} className={`approval-tab ${activeTab === status ? "approval-tab-active" : ""}`}>{sentenceCase(status)} <span>{counts[status]}</span></button>)}</div>
-      {activeTab === "PENDING" && <Button variant="secondary" disabled={!selected.size || busy} onClick={() => void approveSelected}>Approve selected{selected.size ? ` (${selected.size})` : ""}</Button>}
-    </div>
-    {!visibleRows.length && !error && <div className="rounded-xl border border-border bg-card p-10 text-center"><p className="text-base font-medium">All caught up</p><p className="mt-1 text-sm text-muted-foreground">There are no {sentenceCase(activeTab).toLowerCase()} approval requests.</p></div>}
+    <PageHeader title={requestId ? "Approval request" : "Approvals"} description="Staff edits and archive requests leave records unchanged until approved." action={<Button variant="secondary" onClick={load}>Refresh</Button>} />
+    {error && <p role="alert" className="rounded-lg bg-danger-tint p-3 text-sm text-danger">{error}</p>}
+    {requestId && <Button asChild variant="secondary"><Link to={viewHref("APPROVALS", search)} state={state}>All approval requests</Link></Button>}
+    <Tabs.Root value={activeTab} onValueChange={value => { setActiveTab(value as ApprovalStatus); setPage(1); setSelected(new Set()); }} className="space-y-4">
+    {!requestId && <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border">
+      <Tabs.List aria-label="Approval status" className="flex gap-1">{approvalStatuses.map(status => <Tabs.Trigger key={status} value={status} disabled={busy} className={`approval-tab ${activeTab === status ? "approval-tab-active" : ""}`}>{sentenceCase(status)} <span>{counts[status]}</span></Tabs.Trigger>)}</Tabs.List>
+      {activeTab === "PENDING" && <Button variant="secondary" disabled={!selected.size || busy} onClick={() => void approveSelected()}>{busy ? "Approving…" : `Approve selected${selected.size ? ` (${selected.size})` : ""}`}</Button>}
+    </div>}
+    <Tabs.Content value={activeTab} {...(requestId ? { role: "region", "aria-label": "Request details", "aria-labelledby": undefined } : {})} className="space-y-4">
+    {loading && <p role="status">Loading approval requests…</p>}
+    {!visibleRows.length && !error && !loading && <div className="rounded-xl border border-border bg-card p-10 text-center"><p className="text-base font-medium">{requestId ? "Approval request unavailable" : "All caught up"}</p>{!requestId && <p className="mt-1 text-sm text-muted-foreground">There are no {sentenceCase(activeTab).toLowerCase()} approval requests.</p>}</div>}
     {visibleRows.map(row => {
       const requester = row.requester?.empName ?? row.requester?.empRole ?? "Staff";
       const changes = approvalChanges(row.beforeData, row.proposedData);
       return <article key={row.requestId} className="rounded-xl border border-border bg-card p-5 approval-card">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div className="flex min-w-0 gap-3">
-            {row.status === "PENDING" && <input aria-label={`Select ${row.entityId}`} type="checkbox" checked={selected.has(row.requestId)} onChange={() => toggleSelection(row.requestId)} className="mt-1" />}
-            <div><div className="flex flex-wrap items-center gap-2"><Badge variant={row.action === "DELETE" ? "danger" : "neutral"}>{sentenceCase(row.action)}</Badge><a href={`#record-${encodeURIComponent(row.entityId)}`} className="font-medium text-primary-text underline underline-offset-2">{sentenceCase(String(row.entityType))} · {row.entityId}</a><Badge status={row.status}>{sentenceCase(row.status)}</Badge></div>
+            {!requestId && row.status === "PENDING" && <input disabled={busy} aria-label={`Select ${row.entityId}`} type="checkbox" checked={selected.has(row.requestId)} onChange={() => toggleSelection(row.requestId)} className="mt-1" />}
+            <div><div className="flex flex-wrap items-center gap-2"><Badge variant={row.action === "DELETE" ? "danger" : "neutral"}>{sentenceCase(row.action)}</Badge><h2 className="font-medium">{sentenceCase(String(row.entityType))} · {row.entityId}</h2><Badge status={row.status}>{sentenceCase(row.status)}</Badge></div>
               <div className="mt-3 flex items-center gap-2 text-xs text-muted-foreground"><span className="approval-avatar" aria-hidden="true">{requester.slice(0, 1).toUpperCase()}</span><span>{requester}</span><span aria-hidden="true">·</span><time dateTime={row.createdAt} title={new Date(row.createdAt).toLocaleString("en-PH")}>{relativeTime(row.createdAt)}</time></div></div>
           </div>
-          {row.status === "PENDING" && <div className="flex gap-2"><Button variant="secondary" type="button" onClick={() => { setRejecting(row); setRejectReason(""); }} className="text-sm">Reject</Button><Button variant="primary" type="button" onClick={() => void resolve(row, "approve")} className="text-sm">Approve</Button></div>}
+          {row.status === "PENDING" && <div className="flex gap-2"><Button variant="secondary" type="button" disabled={busy} onClick={() => { setRejecting(row); setRejectReason(""); }} className="text-sm">Reject</Button><Button variant="primary" type="button" disabled={busy} onClick={() => void resolve(row, "approve")} className="text-sm">Approve</Button></div>}
         </div>
         {row.action === "UPDATE" && <div className="mt-4 overflow-x-auto rounded-lg border border-border"><table className="approval-diff"><thead><tr><th>Field</th><th>Before</th><th>After</th></tr></thead><tbody>{changes.length ? changes.map(change => <tr key={change.key}><th scope="row">{change.label}</th><td className="approval-before">{approvalValue(change.initialValue, change.key)}</td><td className="approval-after">{approvalValue(change.editedValue, change.key)}</td></tr>) : <tr><td colSpan={3} className="text-muted-foreground">No value changes were detected.</td></tr>}</tbody></table></div>}
       </article>
     })}
+    {!requestId && <ResultsPagination page={currentPage} total={matchingRows.length} label="requests" onChange={setPage} />}
+    </Tabs.Content>
+    </Tabs.Root>
     {rejecting && <div className="fixed inset-0 z-[60] flex items-center justify-center bg-overlay backdrop-blur-sm" role="dialog" aria-modal="true" aria-labelledby="reject-title"><div className="w-full max-w-sm rounded-xl border border-border bg-card p-5 shadow-2xl"><h2 id="reject-title" className="text-base font-semibold">Reject request</h2><label className="mt-4 block text-sm text-muted-foreground" htmlFor="reject-reason">Reason <span className="text-xs">(optional)</span></label><textarea id="reject-reason" value={rejectReason} onChange={event => setRejectReason(event.target.value)} maxLength={500} rows={3} className="mt-1 w-full rounded-md border border-border bg-background p-2 text-sm" placeholder="Explain why this request was rejected" /><div className="mt-5 flex justify-end gap-2"><Button variant="secondary" onClick={() => setRejecting(null)}>Cancel</Button><Button variant="danger" onClick={() => { void resolve(rejecting, "reject", rejectReason); setRejecting(null); }}>Reject</Button></div></div></div>}
   </div>;
 }
@@ -1580,7 +1652,15 @@ function AppContent() {
     try { return localStorage.getItem("nilo-theme-v2") === "dark"; }
     catch { return false; }
   });
-  const [tab, setTab] = useState<Tab>("DASHBOARD");
+  const { search, state } = useLocation();
+  const navigate = useNavigate();
+  const params = new URLSearchParams(search);
+  const requestedTab = TABS.find(value => value.toLowerCase().replaceAll("_", "-") === params.get("view")) ?? "DASHBOARD";
+  const tab = String(user?.empRole ?? "").toLowerCase() !== "admin" && adminTabs.includes(requestedTab) ? "DASHBOARD" : requestedTab;
+  const requestId = tab === "APPROVALS" ? params.get("request") : null;
+  const mainRef = useRef<HTMLElement>(null);
+  const setTab = (destination: Tab) => navigate(viewHref(destination, window.location.search), { state });
+  useEffect(() => { mainRef.current?.focus(); }, [tab, requestId, user?.empId, user?.mustChangePassword]);
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [pendingApprovalCount, setPendingApprovalCount] = useState(0);
   const [selectedYear, setSelectedYear] = useState(new Date().getFullYear());
@@ -1627,6 +1707,8 @@ function AppContent() {
   // Apply dark class and persist preference
   useEffect(() => {
     document.documentElement.classList.toggle("dark", dark);
+    const themeColor = getComputedStyle(document.documentElement).getPropertyValue("--background").trim();
+    document.querySelector('meta[name="theme-color"]')?.setAttribute("content", themeColor);
     try { localStorage.setItem("nilo-theme-v2", dark ? "dark" : "light"); } catch { }
   }, [dark]);
 
@@ -1691,9 +1773,7 @@ function AppContent() {
     return () => { active = false; window.clearInterval(timer); };
   }, [user?.empId, user?.mustChangePassword]);
 
-  useEffect(() => {
-    if (user && !isAdmin && ["PROFIT_ANALYSIS", "PAYROLL", "APPROVALS", "AUDIT_LOGS", "USERS"].includes(tab)) setTab("DASHBOARD");
-  }, [user, isAdmin, tab]);
+
 
   const deleteFromApi = async (resource: string, id: string, remove: () => void) => {
     setConfirmation({
@@ -1765,16 +1845,17 @@ function AppContent() {
     const Icon = NAV_ICONS[destination];
     const hasPendingApprovals = destination === "APPROVALS" && isAdmin && pendingApprovalCount > 0;
     const label = hasPendingApprovals ? `${TAB_LABELS[destination]}, ${pendingApprovalCount} pending approvals` : TAB_LABELS[destination];
-    return <Button variant="ghost" key={destination} type="button" onClick={() => setTab(destination)} aria-current={tab === destination ? "page" : undefined} aria-label={label} title={sidebarCollapsed ? label : undefined}
+    return <Button asChild variant="ghost" key={destination}><Link to={viewHref(destination, search)} state={state} aria-current={tab === destination ? "page" : undefined} aria-label={label} title={sidebarCollapsed ? label : undefined}
       className="sidebar-nav-item">
       <Icon size={18} className="shrink-0" aria-hidden="true" />
       {!sidebarCollapsed && <span>{TAB_LABELS[destination]}</span>}
       {hasPendingApprovals && <span className="approval-nav-badge" aria-hidden="true">{pendingApprovalCount}</span>}
-    </Button>;
+    </Link></Button>;
   };
 
   return (
     <div className="dashboard-shell bg-background text-foreground" data-collapsed={sidebarCollapsed}>
+      <a className="skip-to-content" href="#main-content" onClick={event => { event.preventDefault(); mainRef.current?.focus(); }}>Skip to main content</a>
       <div className="dashboard-workspace">
         <header className="dashboard-topbar">
           <div className="flex h-full items-center gap-6 px-8">
@@ -1826,10 +1907,10 @@ function AppContent() {
           </nav>
         </aside>
 
-        <main className="dashboard-main" key={tab}>
+        <main id="main-content" ref={mainRef} tabIndex={-1} className="dashboard-main" key={tab}>
           <div className="dashboard-content">
 
-            {tab === "DASHBOARD" && <Dashboard sales={sales} jobCosts={jobCosts} expenses={expenses} loading={dataLoading} error={dataError} isAdmin={isAdmin} goldRate={goldRate} goldStock={goldStock} goldLoading={goldLoading} goldStale={goldInfo?.stale ?? true} loadApprovals={loadDashboardApprovals} onJobs={() => setTab("JOB_COSTING")} onApprovals={() => setTab("APPROVALS")} onRetry={() => setReloadKey(k => k + 1)} onView={(title, record) => setViewRecord({ title, record })} />}
+            {tab === "DASHBOARD" && <Dashboard sales={sales} jobCosts={jobCosts} expenses={expenses} loading={dataLoading} error={dataError} isAdmin={isAdmin} goldRate={goldRate} goldStock={goldStock} goldLoading={goldLoading} goldStale={goldInfo?.stale ?? true} loadApprovals={loadDashboardApprovals} onJobs={() => setTab("JOB_COSTING")} approvalsHref={id => viewHref("APPROVALS", search, id)} onRetry={() => setReloadKey(k => k + 1)} onView={(title, record) => setViewRecord({ title, record })} />}
             {tab === "DAILY_SALES" && <DailySalesView isAdmin={isAdmin} sales={sales.filter(isSalesRecord)} jobCosts={jobCosts} onJobs={() => setTab("JOB_COSTING")} onUpdate={s => { setSales(p => p.map(item => item.invoiceId === s.invoiceId ? s : s.clientId && item.clientId === s.clientId ? { ...item, email: s.email } : item)); setReloadKey(k => k + 1); }} onDelete={id => deleteFromApi("sales", id, () => { const removed = sales.find(item => item.invoiceId === id); const linkedJob = jobCosts.find(item => item.jobCostId === removed?.jobCostId); setSales(p => p.filter(item => item.invoiceId !== id)); if (removed?.jobCostId) setJobCosts(p => p.filter(item => item.jobCostId !== removed.jobCostId)); if (linkedJob?.inquiryId) setInquiries(p => p.map(i => i.inquiryId === linkedJob.inquiryId ? { ...i, status: "Pending" } : i)); })} />}
             {tab === "JOB_COSTING" && <JobCostingView goldRate={goldRate} jobCosts={jobCosts} inquiries={inquiries} inventory={inventory} selectedInquiryId={selectedInquiryForCosting} clearSelectedInquiry={() => setSelectedInquiryForCosting(null)} onAdd={j => { setReloadKey(k => k + 1); setJobCosts(p => [j, ...p]); if (j.sale) setSales(p => [j.sale!, ...p.filter(s => s.invoiceId !== j.sale!.invoiceId)]); setInquiries(p => p.map(i => i.inquiryId === j.inquiryId ? { ...i, status: "Approved" } : i)); }} onUpdate={j => { setReloadKey(k => k + 1); setJobCosts(p => p.map(item => item.jobCostId === j.jobCostId ? j : item)); if (j.sale) setSales(p => p.map(s => s.invoiceId === j.sale!.invoiceId ? j.sale! : s)); }} onDelete={j => deleteFromApi("job-cost", j.jobCostId, () => { setJobCosts(p => p.filter(item => item.jobCostId !== j.jobCostId)); setSales(p => p.filter(s => s.invoiceId !== j.invoiceId)); setInquiries(p => p.map(i => i.inquiryId === j.inquiryId ? { ...i, status: "Pending" } : i)); })} onApprove={async j => { try { const response = await apiFetch(`${BASE_URL}/job-cost/${encodeURIComponent(j.jobCostId)}/approve`, { method: "POST" }); const data = await response.json(); if (!response.ok) throw new Error(data.error ?? "Costing could not be approved."); setReloadKey(k => k + 1); } catch (error) { alert(error instanceof Error ? error.message : "Costing could not be approved."); } }} onReady={async j => { try { const response = await apiFetch(`${BASE_URL}/job-cost/${encodeURIComponent(j.jobCostId)}/ready`, { method: "POST" }); const data = await response.json(); if (!response.ok) throw new Error(data.error ?? "Item could not be marked ready."); const reason = data.notification?.sent ? (data.notification.reason ?? "Customer notification sent.") : (data.notification?.reason ?? "Customer notification could not be sent."); alert(`Marked ready for pickup. ${reason}`); setReloadKey(k => k + 1); } catch (error) { alert(error instanceof Error ? error.message : "Item could not be marked ready."); } }} onFinish={async (j, materials) => { const response = await apiFetch(`${BASE_URL}/sales/${encodeURIComponent(j.invoiceId)}/finish`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ invoiceId: j.invoiceId, clientName: titleCase(j.clientName), materials }) }); const data = await response.json(); if (!response.ok) throw new Error(data.error ?? "Sale could not be finished."); const sale = normalizeSale(data); setSales(p => [sale, ...p.filter(item => item.invoiceId !== sale.invoiceId)]); setJobCosts(p => p.map(item => item.jobCostId === j.jobCostId ? { ...item, status: "Finished", sale } : item)); setInquiries(p => p.map(i => i.inquiryId === j.inquiryId ? { ...i, status: "Finished" } : i)); setReloadKey(k => k + 1); notify("Sale completed."); }} />}
             {tab === "INVENTORY" && <GoldInventoryView isAdmin={isAdmin} onDetailsSaved={() => setReloadKey(k => k + 1)} inventory={inventory} goldRate={goldRate} onAdd={e => { setInventory(p => [...p, e]); setReloadKey(k => k + 1); }} onUpdate={e => { setInventory(p => p.map(item => item.id === e.id ? e : item)); setReloadKey(k => k + 1); }} onDelete={id => deleteFromApi("inventory", id, () => { setInventory(p => p.filter(item => item.id !== id)); setReloadKey(k => k + 1); })} />}
@@ -1839,7 +1920,7 @@ function AppContent() {
             {tab === "PAYROLL" && isAdmin && !dataLoading && !dataError && <PayrollView baseUrl={BASE_URL} apiFetch={apiFetch} onExpenseChange={({ expense, removedExpenseId }) => { if (expense) setExpenses(rows => [normalizeExpense(expense), ...rows.filter(row => row.expenseId !== expense.expenseId)]); else if (removedExpenseId) setExpenses(rows => rows.filter(row => row.expenseId !== removedExpenseId)); }} legacy={<ExpensesView payroll expenses={expenses.filter(entry => expenseCategory(entry.category) === "Payroll")} onAdd={e => setExpenses(p => [e, ...p])} onUpdate={e => setExpenses(p => p.map(item => item.expenseId === e.expenseId ? e : item))} onDelete={id => deleteFromApi("expenses", id, () => setExpenses(p => p.filter(item => item.expenseId !== id)))} />} />}
             {tab === "EXPENSES" && <ExpensesView expenses={expenses} onAdd={e => setExpenses(p => [e, ...p])} onUpdate={e => setExpenses(p => p.map(item => item.expenseId === e.expenseId ? e : item))} onDelete={id => deleteFromApi("expenses", id, () => setExpenses(p => p.filter(item => item.expenseId !== id)))} />}
             {tab === "PROFIT_ANALYSIS" && <ProfitAnalysisView sales={sales.filter(isCompletedSale)} jobCosts={jobCosts} expenses={expenses} onRefresh={() => setReloadKey(k => k + 1)} />}
-            {tab === "APPROVALS" && isAdmin && <ApprovalQueueView onPendingCountChange={setPendingApprovalCount} onResolved={() => setReloadKey(k => k + 1)} />}
+            {tab === "APPROVALS" && isAdmin && <ApprovalQueueView key={requestId ?? "queue"} requestId={requestId} onPendingCountChange={setPendingApprovalCount} onResolved={() => setReloadKey(k => k + 1)} />}
             {tab === "AUDIT_LOGS" && isAdmin && <AuditLogsView />}
             {tab === "USERS" && isAdmin && <UsersPage base={BASE_URL} actorId={user.empId} />}
             {tab === "CHANGE_PASSWORD" && <PasswordPage base={BASE_URL} onChanged={next => { setUser(next); setTab("DASHBOARD"); notify("Password changed."); }} onCancel={() => setTab("DASHBOARD")} />}
@@ -1856,7 +1937,7 @@ export default function App() {
   return <ConfirmationContext.Provider value={request => {
     // The provider is kept available to nested action components; AppContent owns the visible dialog.
     void request;
-  }}><AppContent /><ToastHost /></ConfirmationContext.Provider>;
+  }}><BrowserRouter><AppContent /><ToastHost /></BrowserRouter></ConfirmationContext.Provider>;
 }
 
 function LoginScreen({ onLogin }: { onLogin: (user: any) => void }) {
@@ -1878,11 +1959,11 @@ function LoginScreen({ onLogin }: { onLogin: (user: any) => void }) {
       <BrandLogo className="mx-auto mb-4 h-14 w-14 border border-border p-1" />
       <h1 className="text-center font-serif text-2xl font-semibold text-foreground">Nilo&apos;s Goldsmith</h1>
       <p className="text-center text-sm text-muted-foreground mt-1 mb-7">Goldsmith Accounting System</p>
-      <label className="block text-sm text-foreground mb-1">Username</label>
-      <input value={userName} onChange={e => setUserName(e.target.value)} className={`${ic} mb-4`} autoComplete="username" />
-      <label className="block text-sm text-foreground mb-1">Password</label>
-      <input type="password" value={password} onChange={e => setPassword(e.target.value)} className={`${ic} mb-5`} autoComplete="current-password" />
-      {error && <p className="text-sm text-danger mb-4">{error}</p>}
+      <label htmlFor="login-username" className="block text-sm text-foreground mb-1">Username</label>
+      <input id="login-username" name="username" spellCheck={false} autoCapitalize="none" value={userName} onChange={e => setUserName(e.target.value)} className={`${ic} mb-4`} autoComplete="username" />
+      <label htmlFor="login-password" className="block text-sm text-foreground mb-1">Password</label>
+      <input id="login-password" name="password" type="password" value={password} onChange={e => setPassword(e.target.value)} className={`${ic} mb-5`} autoComplete="current-password" />
+      <p role="alert" className={error ? "text-sm text-danger mb-4" : "sr-only"}>{error}</p>
       <Button variant="primary" type="submit" disabled={busy} className="w-full">{busy ? "Signing in…" : "Sign in"}</Button>
     </form>
   </div>;

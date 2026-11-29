@@ -183,6 +183,8 @@
 .dashboard-sidebar { position: fixed; inset: 0 auto 0 0; z-index: 40; width: var(--sidebar-width); display: flex; flex-direction: column; padding: 12px 8px; border-right: 1px solid var(--border); background: var(--sidebar); }
 .dashboard-workspace { margin-left: var(--sidebar-width); height: 100dvh; display: flex; min-width: 0; flex-direction: column; }
 .dashboard-topbar { height: 64px; flex-shrink: 0; border-bottom: 1px solid var(--border); background: var(--card); }
+.skip-to-content { position: fixed; z-index: 60; inset: 0.75rem auto auto 0.75rem; padding: 0.625rem 0.875rem; border-radius: var(--radius); background: var(--card); color: var(--primary-text); }
+.skip-to-content:not(:focus) { clip-path: inset(50%); }
 .dashboard-main { flex: 1; min-height: 0; overflow: auto; scrollbar-gutter: stable; }
 .dashboard-content { width: 100%; max-width: 1600px; margin-inline: auto; padding: 32px; }
 .page-header { display: flex; align-items: center; justify-content: space-between; gap: 24px; margin-bottom: 24px; }
@@ -313,8 +315,8 @@ small { font-size: 12px; }
 .attention-title { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 14px; font-weight: 500; }
 .attention-title h3 { font-size: 14px; font-weight: 600; }
 .attention-list { margin-top: 8px; }
-.attention-list button { display: flex; width: 100%; flex-direction: column; align-items: start; gap: 4px; text-align: left; font-size: 14px; padding: 12px 0; border-bottom: 1px solid var(--border); }
-.attention-list button:hover { color: var(--primary-text); }
+.attention-list :is(button, a) { display: flex; width: 100%; flex-direction: column; align-items: start; gap: 4px; text-align: left; font-size: 14px; padding: 12px 0; border-bottom: 1px solid var(--border); }
+.attention-list :is(button, a):hover { color: var(--primary-text); }
 .attention-age { color: var(--muted-foreground); font-size: 12px; font-variant-numeric: tabular-nums; }
 .attention-age-overdue { color: var(--warning); }
 .attention-approvals { margin-top: 16px; padding-top: 20px; border-top: 1px solid var(--border); }
@@ -334,6 +336,7 @@ small { font-size: 12px; }
 @media (prefers-reduced-motion: reduce) { .dashboard-overview [data-slot="skeleton"] { animation: none; } }
 .approval-tab { border-bottom: 3px solid transparent; padding: 10px 12px; color: var(--muted-foreground); font-size: 14px; font-weight: 500; }
 .approval-tab:hover { color: var(--foreground); }
+.approval-tab:focus-visible { outline: 2px solid var(--ring); outline-offset: -2px; }
 .approval-tab-active { border-bottom-color: var(--gold); color: var(--foreground); }
 .approval-tab span { margin-left: 5px; border-radius: 999px; background: var(--muted); padding: 1px 6px; font-size: 12px; }
 .jobs-status-tab span { background: transparent; }
@@ -473,7 +476,7 @@ tr:hover .table-row-actions, tr:focus-within .table-row-actions { opacity: 1; }
 .job-costing-modal { width: min(1120px, calc(100vw - 32px)); max-width: min(1152px, calc(100vw - 32px)); max-height: calc(100dvh - 48px); overflow: hidden; }
 .job-costing-modal .modal-header { position: sticky; top: 0; z-index: 3; background: var(--card); }
 .modal-form-pinned { display: flex; flex-direction: column; min-height: 0; overflow: hidden; }
-.modal-scroll-body { min-height: 0; overflow-y: auto; padding: 24px; scrollbar-gutter: stable; }
+.modal-scroll-body { min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 24px; scrollbar-gutter: stable; }
 .modal-pinned-footer { position: sticky; bottom: 0; z-index: 3; display: flex; flex: 0 0 auto; justify-content: flex-end; gap: 12px; padding: 16px 24px; border-top: 1px solid var(--border); background: var(--card); }
 .job-costing-form { display: flex; min-height: 0; flex-direction: column; }
 .job-costing-layout { display: grid; grid-template-columns: minmax(0, 1fr) 280px; align-items: start; gap: 24px; }
