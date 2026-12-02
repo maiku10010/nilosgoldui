@@ -1020,6 +1020,8 @@ function GoldInventoryView({ inventory, goldRate, onAdd, onUpdate, onDelete, isA
 }
 
 // ── inquiries ───────────────────────────────────────────────────────────────
+type InquiryClient = { clientId: string; clientName: string; contactNum: string | null; email: string | null; createdAt: string };
+
 function InquiriesView({ inquiries, onAdd, onUpdate, onDelete, onStartCosting }: { inquiries: Inquiry[]; onAdd: (i: Inquiry) => void; onUpdate: (i: Inquiry) => void; onDelete: (id: string) => void; onStartCosting: (id: string) => void }) {
   const [q, setQ] = useState("");
   const [sort, setSort] = useState<SortSpec>({ key: "date", direction: -1 });
@@ -1032,6 +1034,54 @@ function InquiriesView({ inquiries, onAdd, onUpdate, onDelete, onStartCosting }:
   const [isSubmitting, setIsSubmitting] = useState(false);
   const submittingRef = useRef(false);
   const [form, setForm] = useState({ customerName: "", contactInfo: "", email: "", details: "", category: "", quotedPrice: "", isFullyPaid: false, status: "Pending" as InqStatus });
+  const [clients, setClients] = useState<InquiryClient[] | null>(null);
+  const [clientLookupFailed, setClientLookupFailed] = useState(false);
+  const [selectedClientId, setSelectedClientId] = useState<string>();
+  const [showClientOptions, setShowClientOptions] = useState(false);
+  const [activeClientIndex, setActiveClientIndex] = useState(-1);
+  const clientOptionsId = useId();
+  const isNewInquiryOpen = open && !editingId;
+
+  useEffect(() => {
+    if (!isNewInquiryOpen) return;
+    const controller = new AbortController();
+    setClients(null);
+    setClientLookupFailed(false);
+    async function loadClients() {
+      try {
+        const response = await apiFetch(`${BASE_URL}/client`, { signal: controller.signal });
+        if (!response.ok) throw new Error("Client lookup failed");
+        const records: InquiryClient[] = await response.json();
+        if (!controller.signal.aborted) {
+          setClients(records.sort((a, b) => b.createdAt.localeCompare(a.createdAt)));
+        }
+      } catch {
+        if (!controller.signal.aborted) setClientLookupFailed(true);
+      }
+    }
+    void loadClients();
+    return () => controller.abort();
+  }, [isNewInquiryOpen]);
+
+  const clientSearch = form.customerName.trim().toLowerCase();
+  const clientOptions = useMemo(() => (clients ?? [])
+    .filter(client => client.clientName.toLowerCase().includes(clientSearch))
+    .slice(0, 5), [clients, clientSearch]);
+  const clientOptionsOpen = isNewInquiryOpen && showClientOptions && !selectedClientId;
+  const activeClient = clientOptionsOpen ? clientOptions[activeClientIndex] : undefined;
+
+  const selectClient = (client: InquiryClient) => {
+    setSelectedClientId(client.clientId);
+    setForm(current => ({
+      ...current,
+      customerName: client.clientName,
+      contactInfo: normalizeContactInput(client.contactNum ?? ""),
+      email: client.email ?? "",
+    }));
+    setShowClientOptions(false);
+    setActiveClientIndex(-1);
+  };
+
   const inquiryStatus = (inquiry: Inquiry) => inquiryBucket(inquiry.status, inquiry.quotedPrice);
   const statusForTab = (inquiry: Inquiry, tab: string) => inquiryMatchesTab(inquiry.status, inquiry.quotedPrice, tab);
   const [page, setPage] = useViewParam<number>("inquiryPage", 1);
@@ -1042,7 +1092,14 @@ function InquiriesView({ inquiries, onAdd, onUpdate, onDelete, onStartCosting }:
   ), [inquiries, q, activeStatus, paymentFilter]), sort).sort((a, b) => sort.key === "date" ? recordDay(a.date).localeCompare(recordDay(b.date)) * sort.direction : recordDay(b.date).localeCompare(recordDay(a.date)));
 
   const resetForm = () => setForm({ customerName: "", contactInfo: "", email: "", details: "", category: "", quotedPrice: "", isFullyPaid: false, status: "Pending" });
-  const closeModal = () => { setOpen(false); setEditingId(null); resetForm(); };
+  const closeModal = () => {
+    setOpen(false);
+    setEditingId(null);
+    setSelectedClientId(undefined);
+    setShowClientOptions(false);
+    setActiveClientIndex(-1);
+    resetForm();
+  };
 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -1051,7 +1108,7 @@ function InquiriesView({ inquiries, onAdd, onUpdate, onDelete, onStartCosting }:
     setIsSubmitting(true);
     const entry: Inquiry = {
       inquiryId: editingId ?? "",
-      date: editingId ? (inquiries.find(i => i.inquiryId === editingId)?.date ?? todayISO()) : todayISO(), customerName: titleCase(form.customerName),
+      date: editingId ? (inquiries.find(i => i.inquiryId === editingId)?.date ?? todayISO()) : todayISO(), customerName: selectedClientId ? form.customerName : titleCase(form.customerName),
       contactInfo: form.contactInfo, email: form.email, details: form.details, category: form.category,
       quotedPrice: parseFloat(form.quotedPrice) || 0, isFullyPaid: form.isFullyPaid, status: form.status
     };
@@ -1063,7 +1120,7 @@ function InquiriesView({ inquiries, onAdd, onUpdate, onDelete, onStartCosting }:
         body: JSON.stringify({
           date: entry.date, customerName: entry.customerName,
           contactInfo: entry.contactInfo, email: entry.email, details: entry.details, category: entry.category,
-          quotedPrice: entry.quotedPrice, isFullyPaid: entry.isFullyPaid
+          quotedPrice: entry.quotedPrice, isFullyPaid: entry.isFullyPaid, clientId: editingId ? undefined : selectedClientId
         })
       });
       const data = await response.json();
@@ -1109,7 +1166,7 @@ function InquiriesView({ inquiries, onAdd, onUpdate, onDelete, onStartCosting }:
         </tr></thead>
         <tbody>{visibleInquiries.map((i, index) => <Fragment key={i.inquiryId}>{(index === 0 || recordDay(visibleInquiries[index - 1].date) !== recordDay(i.date)) && <tr className="record-day"><th colSpan={7} scope="rowgroup">{recordDayLabel(recordDay(i.date))}</th></tr>}<TRow onClick={() => setSelectedInquiry(i)}>
           <td className={tdc}>{fmtDate(i.date)}</td>
-          <td className={tdc + " font-medium"}><button type="button" className="block max-w-full truncate text-left text-primary-text underline-offset-2 hover:underline" title={i.customerName} onClick={() => setSelectedInquiry(i)}>{i.customerName || i.inquiryId}</button></td>
+          <td className={tdc + " font-medium"}><button type="button" className="block max-w-full truncate rounded-sm text-left focus-visible:outline-2 focus-visible:outline-ring" title={i.customerName} onClick={event => { event.stopPropagation(); setSelectedInquiry(i); }}>{i.customerName || i.inquiryId}</button></td>
           <td className={tdc + " truncate"} title={i.category}>{i.category}</td>
           <td className={tdr}>{php(i.quotedPrice)}</td>
           <td className={tdc}><Badge variant={i.isFullyPaid ? "success" : "neutral"} status={i.isFullyPaid ? "Fully Paid" : "Unpaid"} /></td>
@@ -1147,7 +1204,75 @@ function InquiriesView({ inquiries, onAdd, onUpdate, onDelete, onStartCosting }:
     {open && (
       <Modal title={editingId ? "Edit inquiry" : "Add new inquiry"} onClose={closeModal} onSubmit={submit} submitLabel={editingId ? "Update entry" : "Save entry"} isSubmitting={isSubmitting}>
         <div className="grid grid-cols-2 gap-4">
-          <FF label="Customer Name"><input className={ic} value={form.customerName} onChange={e => setForm(f => ({ ...f, customerName: e.target.value }))} autoCapitalize="words" onBlur={e => { const value = titleCase(e.currentTarget.value); setForm(f => ({ ...f, customerName: value })); }} placeholder="Full name" required /></FF>
+          <FF label="Client name">
+            <div className="relative">
+              <input
+                className={ic}
+                value={form.customerName}
+                autoCapitalize="words"
+                autoComplete="off"
+                placeholder="Full name"
+                required
+                role={editingId ? undefined : "combobox"}
+                aria-autocomplete={editingId ? undefined : "list"}
+                aria-expanded={editingId ? undefined : clientOptionsOpen}
+                aria-controls={clientOptionsOpen ? clientOptionsId : undefined}
+                aria-activedescendant={activeClient ? `${clientOptionsId}-${activeClientIndex}` : undefined}
+                onFocus={() => setShowClientOptions(true)}
+                onChange={event => {
+                  const customerName = event.currentTarget.value;
+                  setForm(current => ({ ...current, customerName }));
+                  setSelectedClientId(undefined);
+                  setShowClientOptions(true);
+                  setActiveClientIndex(-1);
+                }}
+                onBlur={event => {
+                  const customerName = titleCase(event.currentTarget.value);
+                  if (!selectedClientId) setForm(current => ({ ...current, customerName }));
+                  setShowClientOptions(false);
+                  setActiveClientIndex(-1);
+                }}
+                onKeyDown={event => {
+                  if (editingId || event.nativeEvent.isComposing) return;
+                  if (event.key === "Escape" && clientOptionsOpen) {
+                    event.preventDefault();
+                    setShowClientOptions(false);
+                    setActiveClientIndex(-1);
+                  }
+                  if (event.key === "Enter" && activeClient) {
+                    event.preventDefault();
+                    selectClient(activeClient);
+                  }
+                  if (!selectedClientId && clientOptions.length && (event.key === "ArrowDown" || event.key === "ArrowUp")) {
+                    event.preventDefault();
+                    setShowClientOptions(true);
+                    setActiveClientIndex(index => event.key === "ArrowDown"
+                      ? Math.min(index + 1, clientOptions.length - 1)
+                      : index < 0 ? clientOptions.length - 1 : Math.max(index - 1, 0));
+                  }
+                }}
+              />
+              {clientOptionsOpen && <div className="absolute top-full z-10 mt-1 w-full min-w-48 rounded-lg border border-foreground/15 bg-popover p-1 text-popover-foreground shadow-md">
+                <ul id={clientOptionsId} role="listbox" aria-label={clientSearch ? "Matching clients" : "Recent clients"}>
+                  {clientOptions.map((client, index) => <li
+                    key={client.clientId}
+                    id={`${clientOptionsId}-${index}`}
+                    role="option"
+                    aria-selected={index === activeClientIndex}
+                    className="cursor-pointer rounded-[calc(var(--radius-lg)-0.25rem)] px-2 py-1.5 text-sm aria-selected:bg-accent hover:bg-accent"
+                    onMouseDown={event => event.preventDefault()}
+                    onClick={() => selectClient(client)}
+                  >
+                    <span className="block break-words font-medium">{client.clientName}</span>
+                    {(client.contactNum || client.email) && <span className="block break-words text-xs text-muted-foreground">{client.contactNum || client.email}</span>}
+                  </li>)}
+                </ul>
+                {!clientOptions.length && <p role="status" className="px-2 py-1.5 text-xs text-muted-foreground">
+                  {clientLookupFailed ? "Client suggestions unavailable" : clients ? "No matching clients" : "Loading clients…"}
+                </p>}
+              </div>}
+            </div>
+          </FF>
           <FF label="Contact Info"><ContactInput className={ic} value={form.contactInfo} onChange={contactInfo => setForm(f => ({ ...f, contactInfo }))} required /></FF>
           <FF label="Email for receipt / pickup"><input type="email" className={ic} value={form.email} onChange={e => setForm(f => ({ ...f, email: e.target.value }))} placeholder="customer@example.com" /></FF>
           <FF label="Service Type">
@@ -1943,6 +2068,7 @@ function AppContent() {
               {renderNavItem("APPROVALS")}
               {renderNavItem("AUDIT_LOGS")}
               {renderNavItem("USERS")}
+              {!sidebarCollapsed && <p className="section-label px-3 pt-2 text-xs text-muted-foreground">Version 1.0.0</p>}
             </div>}
           </nav>
         </aside>
