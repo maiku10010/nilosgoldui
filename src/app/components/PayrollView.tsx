@@ -1,10 +1,11 @@
 import { useViewParam } from "../viewState";
-import { ChevronDown } from "lucide-react";
+import { ArrowLeft, ChevronDown, ReceiptText } from "lucide-react";
 import { useEffect, useState, type FormEvent, type ReactNode } from "react";
 import { Button } from "./ui/button";
 import { Input } from "./ui/input";
 import { CurrencyInput } from "./CurrencyInput";
 import { PageHeader } from "./PageHeader";
+import "./payroll.css";
 
 const statuses = ["Unpaid", "Paid", "Cash Advance"] as const;
 type Status = typeof statuses[number];
@@ -26,7 +27,7 @@ const formatPayrollDate = (value: string) => {
   const date = new Date(value.slice(0, 10) + "T00:00:00Z");
   return Number.isNaN(date.getTime()) ? "Date unavailable" : payrollDate.format(date);
 };
-const field = "h-9 rounded-md border border-input bg-background px-3 text-sm";
+const field = "payroll-field";
 
 export function PayrollView({ baseUrl, apiFetch, legacy, onExpenseChange }: {
   baseUrl: string; apiFetch: typeof fetch; legacy: ReactNode;
@@ -39,7 +40,8 @@ export function PayrollView({ baseUrl, apiFetch, legacy, onExpenseChange }: {
   const [month, setMonth] = useViewParam("payrollMonth", manilaToday().slice(0, 7), value =>
     /^\d{4}-(0[1-9]|1[0-2])$/.test(value) && Number(value.slice(0, 4)) >= currentYear - 28 && Number(value.slice(0, 4)) <= currentYear + 1);
   const [showLegacy, setShowLegacy] = useViewParam<boolean>("payrollLedger", false);
-  const [records, setRecords] = useState<EmployeePayroll[]>([]);
+  const [loaded, setLoaded] = useState<{ month: string; records: EmployeePayroll[] }>();
+  const records = loaded?.month === month ? loaded.records : [];
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [revision, setRevision] = useState(0);
@@ -54,7 +56,7 @@ export function PayrollView({ baseUrl, apiFetch, legacy, onExpenseChange }: {
       .then(async response => {
         if (!response.ok) throw new Error();
         const data = await response.json();
-        if (!controller.signal.aborted) setRecords(data);
+        if (!controller.signal.aborted) setLoaded({ month, records: data });
       })
       .catch(() => { if (!controller.signal.aborted) setError("Payroll could not be loaded."); })
       .finally(() => { if (!controller.signal.aborted) setLoading(false); });
@@ -63,14 +65,14 @@ export function PayrollView({ baseUrl, apiFetch, legacy, onExpenseChange }: {
 
   const year = Number(month.slice(0, 4));
   const monthNumber = Number(month.slice(5));
-  return <div className="space-y-4">
-    {showLegacy ? <Button variant="secondary" onClick={() => { setLoading(true); setShowLegacy(false); }}>Back to monthly payroll</Button> : <PageHeader title="Payroll" description="Review labor earnings by sale and record monthly payroll." action={
+  return <div className="payroll-view space-y-5">
+    {showLegacy ? <Button variant="secondary" onClick={() => { setLoading(true); setShowLegacy(false); }}><ArrowLeft size={16} aria-hidden="true" />Monthly payroll</Button> : <PageHeader title="Payroll" description="Review earnings, cash advances, and monthly payments." action={
       <Button variant="secondary" onClick={() => setShowLegacy(true)}>
-        Payment ledger
+        <ReceiptText size={16} aria-hidden="true" />Payment ledger
       </Button>
     } />}
     {showLegacy ? legacy : <>
-      <div className="flex flex-wrap items-end gap-3">
+      <div className="payroll-period">
         <label className="grid gap-1 text-sm">Month
           <select className={field} value={monthNumber} onChange={event => { setLoading(true); setMonth(`${year}-${event.target.value.padStart(2, "0")}`); }}>
             {Array.from({ length: 12 }, (_, index) => <option key={index} value={index + 1}>{new Date(2000, index, 1).toLocaleString("en-PH", { month: "long" })}</option>)}
@@ -82,16 +84,20 @@ export function PayrollView({ baseUrl, apiFetch, legacy, onExpenseChange }: {
           </select>
         </label>
       </div>
-      {loading ? <p role="status" className="text-sm text-muted-foreground">Loading payroll records…</p>
-        : error ? <div role="alert" className="flex items-center gap-3 text-sm">{error}<Button variant="secondary" onClick={refresh}>Retry</Button></div>
-        : records.length ? records.map(record => <PayrollEmployee key={`${month}:${record.empId}`} record={record} month={month} save={async (method, payload) => {
+      {loading && <p role="status" className="sr-only">{records.length ? "Updating payroll records" : "Loading payroll records"}</p>}
+      {error && <div role="alert" className="payroll-message">{error}<Button variant="secondary" onClick={refresh}>Retry</Button></div>}
+      {loading && !records.length && <div className="payroll-message" aria-hidden="true">Loading payroll records…</div>}
+      {!loading && !error && !records.length && <div className="payroll-message">No active employees.</div>}
+      {records.length > 0 && <section className="payroll-list" aria-label="Employee payroll" aria-busy={loading}>
+        {records.map(record => <PayrollEmployee key={`${month}:${record.empId}`} record={record} month={month} save={async (method, payload) => {
           const response = await apiFetch(`${baseUrl}/payroll/${encodeURIComponent(record.empId)}/${month}`, {
             method, headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload),
           });
           if (!response.ok) throw new Error((await response.json()).error ?? "Payroll could not be saved.");
           if (method === "PUT") onExpenseChange(await response.json());
           refresh();
-        }} />) : <p className="text-sm text-muted-foreground">No active employees.</p>}
+        }} />)}
+      </section>}
     </>}
   </div>;
 }
@@ -107,6 +113,8 @@ function PayrollEmployee({ record, month, save }: {
   const [basisError, setBasisError] = useState("");
   const [savingBasis, setSavingBasis] = useState(false);
   const maxDays = new Date(Date.UTC(Number(month.slice(0, 4)), Number(month.slice(5)), 0)).getUTCDate();
+  const lastDay = month + "-" + String(maxDays).padStart(2, "0");
+  const maxAdvanceDate = manilaToday() < lastDay ? manilaToday() : lastDay;
   const basisChanged = daily !== (record.dailyRate != null) || (daily && (
     Number(dailyRate) !== Number(record.dailyRate) || Number(daysWorked) !== Number(record.daysWorked)
   ));
@@ -151,22 +159,33 @@ function PayrollEmployee({ record, month, save }: {
     }
   };
 
-  const totalLines = [["Gross pay", record.gross], ["Previous Month Cash Advance Deduction", record.deduction], ["Net payable", record.net]];
-  return <details className="group rounded-xl border border-border bg-card">
-    <summary className="flex cursor-pointer list-none flex-wrap items-center justify-between gap-3 rounded-[inherit] p-4 focus-visible:outline-2 focus-visible:outline-ring [&::-webkit-details-marker]:hidden">
+  const totalLines = [["Gross pay", record.gross], ["Prior-month advance deduction", record.deduction], ["Net payable", record.net]];
+  return <details className="payroll-employee">
+    <summary className="payroll-summary">
       <span className="min-w-0">
         <span className="block break-words font-semibold">{record.empName}</span>
         <span className="block text-xs text-muted-foreground">{record.empId} · {record.dailyRate != null ? "Daily rate" : "Sales labor"}</span>
       </span>
-      <span className="flex flex-wrap items-center gap-3">
-        <span className="rounded-md bg-muted px-2 py-1 text-xs">{record.status}</span>
-        <span className="text-sm font-medium tabular-nums"><span className="sr-only">Net payable </span>{money.format(Number(record.net))}</span>
-        <ChevronDown size={16} aria-hidden="true" className="text-muted-foreground group-open:rotate-180" />
+      <span className="payroll-status" data-status={record.status}>{record.status}</span>
+      <span className="payroll-net tabular-nums">
+        <span className="block text-xs font-normal text-muted-foreground">Net payable</span>
+        {money.format(Number(record.net))}
       </span>
+      <span className="payroll-disclosure"><ChevronDown size={16} aria-hidden="true" /></span>
     </summary>
-    <div className="space-y-4 border-t border-border p-4">
-      <form onSubmit={savePayBasis} className="space-y-2">
-        <fieldset disabled={pending || savingBasis || record.status === "Paid"} className="flex flex-wrap items-end gap-3">
+    <div className="payroll-details">
+      <section className="payroll-panel payroll-breakdown" aria-label="Earnings breakdown">
+      <h3 className="payroll-heading">Earnings breakdown</h3>
+      <dl className="space-y-2 text-sm">
+        {totalLines.map(([label, value], index) => <div key={label} className={index === 2 ? "payroll-total" : "payroll-line"}>
+          <dt>{label}</dt><dd className="tabular-nums">{money.format(index === 1 ? -Math.abs(Number(value)) || 0 : Number(value))}</dd>
+        </div>)}
+      </dl>
+      {Number(record.commission) > 0 && <p className="text-xs text-muted-foreground">Gross pay includes {money.format(Number(record.commission))} in gold commission.</p>}
+      </section>
+      <form onSubmit={savePayBasis} className="payroll-panel">
+        <h3 className="payroll-heading">Pay basis</h3>
+        <fieldset disabled={pending || savingBasis || record.status === "Paid"} className="payroll-form-fields">
           <label className="grid gap-1 text-sm">Pay basis
             <select className={field} value={daily ? "daily" : "sales"} onChange={event => { setDaily(event.target.value === "daily"); setBasisError(""); }}>
               <option value="sales">Sales labor</option>
@@ -178,32 +197,31 @@ function PayrollEmployee({ record, month, save }: {
               <CurrencyInput className={`${field} w-36`} value={dailyRate} onChange={setDailyRate} required />
             </label>
             <label className="grid gap-1 text-sm">Days worked
-              <Input className="w-28" type="number" min="0" max={maxDays} step="0.01" value={daysWorked} onChange={event => setDaysWorked(event.target.value)} required />
+              <Input className={field} type="number" min="0" max={maxDays} step="0.01" value={daysWorked} onChange={event => setDaysWorked(event.target.value)} required />
             </label>
           </>}
           <Button type="submit" variant="secondary" disabled={!basisChanged || (daily && !validDailyPay)}>{savingBasis ? "Saving…" : "Save pay basis"}</Button>
         </fieldset>
         {basisError && <p role="alert" className="text-sm text-danger">{basisError}</p>}
+        {record.status === "Paid" && <p className="text-xs text-muted-foreground">Set payroll to Unpaid to edit the pay basis.</p>}
       </form>
+      <section className="payroll-panel">
+      <h3 className="payroll-heading">Activity</h3>
       {record.dailyRate != null && <p className="text-sm text-muted-foreground">{money.format(Number(record.dailyRate))} per day × {record.daysWorked} days worked</p>}
-      {record.jobs.length ? <ul className="divide-y divide-border border-y border-border text-sm" aria-label="Assigned sales">
+      {record.jobs.length ? <ul className="payroll-entries text-sm" aria-label="Assigned sales">
         {record.jobs.map(job => <li key={job.invoiceId} className="flex justify-between gap-3 py-2">
           <div><div>{job.itemName}</div><div className="text-xs text-muted-foreground">{job.invoiceId} · {job.date}</div></div>
           <div className="shrink-0 text-right tabular-nums">{money.format(Number(job.laborCost))}{Number(job.commission) > 0 && <div className="text-xs text-muted-foreground">Commission {money.format(Number(job.commission))}</div>}</div>
         </li>)}
       </ul> : <p className="text-sm text-muted-foreground">No assigned sales this month.</p>}
-      {Number(record.commission) > 0 && <p className="text-sm text-muted-foreground">Gold commission included in gross pay {money.format(Number(record.commission))}</p>}
-      <dl className="space-y-2 text-sm">
-        {totalLines.map(([label, value], index) => <div key={label} className={`flex justify-between gap-3 ${index === 2 ? "border-t border-border pt-2 font-semibold" : ""}`}>
-          <dt>{label}</dt><dd className="shrink-0 tabular-nums">{money.format(index === 1 && Number(value) ? -Number(value) : Number(value))}</dd>
-        </div>)}
-      </dl>
       {record.advances.length > 0 && <div className="text-sm">
         <h3 className="font-medium">Cash advances recorded this month</h3>
         <ul className="mt-1 space-y-1 text-muted-foreground">{record.advances.map(advance => <li key={advance.id} className="flex justify-between gap-3"><span>{formatPayrollDate(advance.date)}</span><span>{money.format(Number(advance.amount))}</span></li>)}</ul>
       </div>}
-      <form onSubmit={submit} className="space-y-2 border-t border-border pt-3">
-        <fieldset disabled={pending || savingBasis} className="flex flex-wrap items-end gap-3">
+      </section>
+      <form onSubmit={submit} className="payroll-panel">
+        <h3 className="payroll-heading">Payment</h3>
+        <fieldset disabled={pending || savingBasis} className="payroll-form-fields">
           <label className="grid gap-1 text-sm">Payroll status
             <select className={field} value={status} onChange={event => setStatus(event.target.value as Status)}>
               {statuses.map(value => <option key={value}>{value}</option>)}
@@ -214,7 +232,7 @@ function PayrollEmployee({ record, month, save }: {
               <CurrencyInput className={`${field} w-36`} value={amount} onChange={value => { setAmount(value); if (Number(value) !== Number(amount)) setAdvanceId(""); }} required />
             </label>
             <label className="grid gap-1 text-sm">Advance date
-              <Input type="date" value={date} min={month + "-01"} max={manilaToday()} onChange={event => { setDate(event.target.value); setAdvanceId(""); }} required />
+              <Input className={field} type="date" value={date} min={month + "-01"} max={maxAdvanceDate} onChange={event => { setDate(event.target.value); setAdvanceId(""); }} required />
             </label>
           </>}
           <Button type="submit" disabled={pending || (basisChanged && status === "Paid") || (advanceSelected ? Number(amount) <= 0 : status === record.status)}>

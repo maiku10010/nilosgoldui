@@ -1,0 +1,108 @@
+.payroll-view {
+  --payroll-border: color-mix(in oklch, var(--foreground) 12%, transparent);
+  --payroll-radius: 1rem;
+}
+.payroll-period, .payroll-message {
+  display: flex;
+  align-items: end;
+  flex-wrap: wrap;
+  gap: .75rem;
+  padding: .875rem 1rem;
+  background: var(--card);
+  border: 1px solid var(--payroll-border);
+  border-radius: var(--payroll-radius);
+}
+.payroll-message { align-items: center; font-size: .875rem; color: var(--muted-foreground); }
+.payroll-list { display: grid; gap: .625rem; }
+.payroll-employee {
+  border: 1px solid var(--payroll-border);
+  border-radius: var(--payroll-radius);
+  background: var(--card);
+}
+.payroll-summary {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(7rem, auto) auto;
+  align-items: center;
+  gap: .875rem;
+  min-height: 4.5rem;
+  padding: .875rem 1rem;
+  cursor: pointer;
+  list-style: none;
+  border-radius: inherit;
+}
+.payroll-summary::-webkit-details-marker { display: none; }
+.payroll-summary:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
+.payroll-employee[open] .payroll-summary { background: color-mix(in oklch, var(--muted) 50%, var(--card)); border-end-start-radius: 0; border-end-end-radius: 0; }
+.payroll-status {
+  justify-self: start;
+  border-radius: 999px;
+  padding: .25rem .625rem;
+  font-size: .75rem;
+  font-weight: 600;
+  color: var(--muted-foreground);
+  background: var(--muted);
+}
+.payroll-status[data-status="Paid"] { color: var(--success); background: color-mix(in oklch, var(--success) 13%, transparent); }
+.payroll-status[data-status="Cash Advance"] { color: var(--warning); background: color-mix(in oklch, var(--warning) 14%, transparent); }
+.payroll-net { text-align: right; font-size: 1rem; font-weight: 650; line-height: 1.35; }
+.payroll-disclosure {
+  display: grid;
+  place-items: center;
+  width: 1.875rem;
+  height: 1.875rem;
+  border-radius: 50%;
+  background: var(--muted);
+  color: var(--foreground);
+}
+.payroll-employee[open] .payroll-disclosure svg { transform: rotate(180deg); }
+.payroll-summary:active { background: var(--muted); }
+.payroll-details {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: start;
+  gap: .5rem;
+  padding: .5rem;
+  border-top: 1px solid var(--payroll-border);
+}
+.payroll-panel {
+  display: grid;
+  gap: .75rem;
+  min-width: 0;
+  padding: .875rem;
+  border: 1px solid var(--payroll-border);
+  border-radius: calc(var(--payroll-radius) - .5rem);
+}
+.payroll-breakdown { background: color-mix(in oklch, var(--muted) 55%, var(--card)); }
+.payroll-heading { font-size: .875rem; font-weight: 650; }
+.payroll-line, .payroll-total { display: flex; justify-content: space-between; gap: .75rem; }
+.payroll-line dd, .payroll-total dd { flex-shrink: 0; }
+.payroll-total { border-top: 1px solid var(--payroll-border); padding-top: .5rem; font-weight: 650; }
+.payroll-entries > li + li { border-top: 1px solid var(--payroll-border); }
+.payroll-form-fields {
+  display: flex;
+  align-items: end;
+  flex-wrap: wrap;
+  gap: .75rem;
+  min-width: 0;
+}
+.payroll-field {
+  min-height: 2.75rem;
+  max-width: 100%;
+  padding: .5rem .75rem;
+  border: 1px solid var(--payroll-border);
+  border-radius: .5rem;
+  background: var(--background);
+  font-size: .875rem;
+}
+.payroll-field:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
+@media (hover: hover) and (pointer: fine) {
+  .payroll-summary:hover { background: color-mix(in oklch, var(--muted) 65%, var(--card)); }
+}
+@media (max-width: 44rem) {
+  .payroll-details { grid-template-columns: minmax(0, 1fr); }
+  .payroll-summary { grid-template-columns: minmax(0, 1fr) auto auto; gap: .375rem .625rem; }
+  .payroll-status { grid-row: 2; }
+  .payroll-net, .payroll-disclosure { grid-row: 1 / span 2; }
+  .payroll-net { grid-column: 2; }
+  .payroll-disclosure { grid-column: 3; }
+}
