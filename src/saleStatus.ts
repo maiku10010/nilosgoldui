@@ -1,3 +1,5 @@
+export const paymentStatuses = ['Unpaid', 'Partially paid', 'Fully paid'] as const;
+
 export function paymentStatus(price: number, paid: number) {
   if (price > 0 && paid <= 0) return 'Unpaid';
   if (Math.round((price - paid) * 100) > 0) return 'Partially paid';

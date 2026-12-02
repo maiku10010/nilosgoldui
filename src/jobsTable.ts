@@ -1,4 +1,5 @@
 import { recordDay } from './recordDay.ts';
+export const jobStatuses = ['Pending', 'Approved', 'In Progress', 'Ready for Pickup', 'Finished', 'Released', 'Cancelled'] as const;
 export type JobFilter = 'all' | 'inProgress' | 'finished';
 export type JobSortKey = 'jobId' | 'clientName' | 'empId' | 'type' | 'sellingPrice' | 'totalCost' | 'profit' | 'marginPct' | 'status';
 export interface JobTableRecord {
@@ -20,7 +21,7 @@ export function jobGroup(status: string): JobFilter {
   return 'all';
 }
 export function selectJobs<T extends JobTableRecord>(jobs: T[], options: {
-  query: string; filter: JobFilter; sortKey: JobSortKey; direction: 1 | -1; page: number; pageSize: number; type?: string; missingCostsOnly?: boolean;
+  query: string; filter: JobFilter; sortKey: JobSortKey; direction: 1 | -1; page: number; pageSize: number; type?: string; status?: string; missingCostsOnly?: boolean;
 }) {
   const query = options.query.trim().toLowerCase();
   const matching = jobs.filter(job => [jobId(job), job.clientName, jobType(job), job.empId ?? "", job.staffName ?? ""].some(value => value.toLowerCase().includes(query))
@@ -32,7 +33,9 @@ export function selectJobs<T extends JobTableRecord>(jobs: T[], options: {
   const value = (job: T): string | number | null => options.sortKey === 'jobId' ? jobId(job)
     : options.sortKey === 'type' ? jobType(job)
     : options.sortKey === 'marginPct' && job.totalCost === 0 ? null : job[options.sortKey] ?? null;
-  const sorted = visibleJobs.filter(job => options.filter === 'all' || jobGroup(job.status) === options.filter).sort((a, b) => {
+  const sorted = visibleJobs.filter(job => options.status && options.status !== 'all'
+    ? job.status.replaceAll('_', ' ').toLowerCase() === options.status.toLowerCase()
+    : options.filter === 'all' || jobGroup(job.status) === options.filter).sort((a, b) => {
     const dayOrder = recordDay(b.jobDate).localeCompare(recordDay(a.jobDate));
     if (dayOrder) return dayOrder;
     const left = value(a), right = value(b);
