@@ -142,7 +142,7 @@ const normalizeJobCost = (row: any): JobCost => {
   const summary = costingSummary(String(row.goldUsed ?? 0), String(row.goldScrap ?? 0), String(goldCostPerG), String(row.stoneCost ?? 0), String(row.laborCost ?? 0), String(sellingPrice), serviceType);
   const goldCost = summary.goldCost;
   const totalCost = roundTwo(summary.total + numeric(row.otherCost));
-  return { hasInquiryQuote: row.inquiry?.quotedPrice != null, quotedPrice: row.inquiry?.quotedPrice != null ? numeric(row.inquiry.quotedPrice) : numeric(sale?.price ?? sellingPrice), serviceType, jobDate: row.jobDate ? String(row.jobDate) : undefined, jobCostId: String(row.jobCostId ?? ""), invoiceId: String(row.invoiceId ?? sale?.invoiceId ?? ""), clientName: String(row.clientName ?? sale?.client?.clientName ?? row.inquiry?.customerName ?? ""), itemName: row.itemName ?? "", deadline: row.deadline || row.deliveryDate ? String(row.deadline ?? row.deliveryDate).slice(0, 10) : "", empId: row.empId, staffName: row.employee?.empName, inquiryId: row.inquiryId ?? row.inquiry?.inquiryId, status: statusLabel(row.status), sale: sale ? normalizeSale(sale) : undefined, goldUsed: rules.gold ? numeric(row.goldUsed) : 0, goldScrap: rules.scrap ? numeric(row.goldScrap) : 0, customerGold: row.customerGold === true, goldKarat: row.goldKarat == null ? null : numeric(row.goldKarat), goldCostPerG, goldCost, stoneCost: rules.stone && row.stoneCost != null ? roundTwo(numeric(row.stoneCost)) : null, laborCost: roundTwo(numeric(row.laborCost)), totalCost, sellingPrice, profit: roundTwo(sellingPrice - totalCost), marginPct: roundTwo(sellingPrice ? ((sellingPrice - totalCost) / sellingPrice) * 100 : 0) };
+  return { hasInquiryQuote: row.inquiry?.quotedPrice != null, quotedPrice: row.inquiry?.quotedPrice != null ? numeric(row.inquiry.quotedPrice) : numeric(sale?.price ?? sellingPrice), serviceType, jobDate: row.jobDate ? String(row.jobDate) : undefined, jobCostId: String(row.jobCostId ?? ""), invoiceId: String(row.invoiceId ?? sale?.invoiceId ?? ""), clientName: String(row.clientName ?? sale?.client?.clientName ?? row.inquiry?.customerName ?? ""), itemName: row.itemName ?? "", deadline: row.deadline || row.deliveryDate ? String(row.deadline ?? row.deliveryDate).slice(0, 10) : "", empId: row.empId, staffName: row.employee?.empName, inquiryId: row.inquiryId ?? row.inquiry?.inquiryId, status: statusLabel(row.status), sale: sale ? normalizeSale(sale) : undefined, goldUsed: rules.gold ? numeric(row.goldUsed) : 0, goldScrap: rules.scrap ? numeric(row.goldScrap) : 0, customerGold: row.customerGold === true, goldKarat: row.goldKarat == null ? null : numeric(row.goldKarat), goldCostPerG, commissionGoldRate: row.commissionGoldRate == null ? null : numeric(row.commissionGoldRate), goldCost, stoneCost: rules.stone && row.stoneCost != null ? roundTwo(numeric(row.stoneCost)) : null, laborCost: roundTwo(numeric(row.laborCost)), totalCost, sellingPrice, profit: roundTwo(sellingPrice - totalCost), marginPct: roundTwo(sellingPrice ? ((sellingPrice - totalCost) / sellingPrice) * 100 : 0) };
 };
 const isJobInventoryMovement = (entry: InvEntry) => Boolean(entry.jobCostId && ["GOLD", "SILVER", "SCRAP"].includes(entry.category));
 const normalizeInventory = (row: any): InvEntry => ({ id: row.referenceId, jobCostId: row.jobCostId ?? null, date: apiDate(row.updatedAt ?? row.date), referenceId: row.referenceId, itemName: row.itemName ?? row.referenceId, category: row.category ?? "GOLD", goldKarat: (row.sourceKarat ?? row.goldKarat) == null ? null : numeric(row.sourceKarat ?? row.goldKarat), quantityIn: numeric(row.quantityIn ?? row.goldIn), quantityOut: numeric(row.quantityOut ?? row.goldOut), quantityLoss: numeric(row.quantityLoss ?? row.scraps ?? row.scrap), balance: numeric(row.balance ?? row.totalGold), unit: row.unit ?? "grams", unitPrice: row.unitPrice == null ? null : numeric(row.unitPrice) });
@@ -172,7 +172,7 @@ interface JobCost {
   jobDate?: string;
   jobCostId: string; invoiceId: string; clientName: string; itemName: string; deadline: string; empId?: string; staffName?: string; hasInquiryQuote?: boolean;
   quotedPrice?: number; inquiryId?: string; status: string; sale?: Sale; goldKarat?: number | null; customerGold?: boolean;
-  goldUsed: number; goldScrap: number; goldCostPerG: number; goldCost: number;
+  goldUsed: number; goldScrap: number; goldCostPerG: number; commissionGoldRate?: number | null; goldCost: number;
   stoneCost: number | null; laborCost: number; totalCost: number;
   sellingPrice: number; profit: number; marginPct: number;
 }
@@ -630,8 +630,8 @@ function DailySalesView({ sales, jobCosts, onUpdate, onDelete, onJobs, isAdmin }
 }
 
 // ── job costing ─────────────────────────────────────────────────────────────
-function JobCostingView({ jobCosts, inquiries, inventory, goldRate, selectedInquiryId, clearSelectedInquiry, onAdd, onUpdate, onDelete, onApprove, onReady, onFinish }: {
-  jobCosts: JobCost[]; inquiries: Inquiry[]; selectedInquiryId: string | null; clearSelectedInquiry: () => void;
+function JobCostingView({ isAdmin, jobCosts, inquiries, inventory, goldRate, selectedInquiryId, clearSelectedInquiry, onAdd, onUpdate, onDelete, onApprove, onReady, onFinish }: {
+  isAdmin: boolean; jobCosts: JobCost[]; inquiries: Inquiry[]; selectedInquiryId: string | null; clearSelectedInquiry: () => void;
   inventory: InvEntry[]; goldRate: number | null;
   onAdd: (j: JobCost) => void; onUpdate: (j: JobCost) => void; onDelete: (j: JobCost) => void; onFinish: (j: JobCost, materials: { referenceId: string; quantity: number }[]) => Promise<void>;
   onApprove: (j: JobCost) => void; onReady: (j: JobCost) => void;
@@ -645,7 +645,7 @@ function JobCostingView({ jobCosts, inquiries, inventory, goldRate, selectedInqu
   const [finishTarget, setFinishTarget] = useState<JobCost | null>(null);
   const submittingRef = useRef(false);
   const pendingInquiries = inquiries.filter(i => i.status === "Pending");
-  const blankForm = () => ({ inquiryId: "", invoiceId: "", clientName: "", itemName: "", deadline: "", contactNum: "", empId: "", serviceType: "Custom" as ServiceType, goldSourceId: "", goldUsed: "", goldScrap: "", goldCostPerG: "", stoneCost: "", sellingPrice: "" });
+  const blankForm = () => ({ inquiryId: "", invoiceId: "", clientName: "", itemName: "", deadline: "", contactNum: "", empId: "", serviceType: "Custom" as ServiceType, goldSourceId: "", goldUsed: "", goldScrap: "", goldCostPerG: "", commissionGoldRate: "", stoneCost: "", sellingPrice: "" });
   const [form, setForm] = useState(blankForm);
   const [staff, setStaff] = useState<{ empId: string; empName: string; empRole: string }[]>([]);
   const [staffError, setStaffError] = useState("");
@@ -704,7 +704,7 @@ function JobCostingView({ jobCosts, inquiries, inventory, goldRate, selectedInqu
     setStockServerError(""); setCostFormError("");
     setChangingServiceType(false);
     setEditingId(j.jobCostId);
-    setForm({ inquiryId: j.inquiryId ?? "", invoiceId: j.invoiceId, clientName: j.clientName, itemName: j.itemName, deadline: j.deadline, contactNum: j.sale?.contactNum ?? "", empId: j.empId ?? "", serviceType: j.serviceType, goldSourceId: j.customerGold ? "CUSTOMER_GOLD" : jobMaterialSource(inventory, j)?.referenceId ?? "", goldUsed: String(j.goldUsed), goldScrap: String(j.goldScrap), goldCostPerG: String(j.goldCostPerG), stoneCost: j.stoneCost == null ? "" : String(j.stoneCost), sellingPrice: String(j.sellingPrice) });
+    setForm({ inquiryId: j.inquiryId ?? "", invoiceId: j.invoiceId, clientName: j.clientName, itemName: j.itemName, deadline: j.deadline, contactNum: j.sale?.contactNum ?? "", empId: j.empId ?? "", serviceType: j.serviceType, goldSourceId: j.customerGold ? "CUSTOMER_GOLD" : jobMaterialSource(inventory, j)?.referenceId ?? "", goldUsed: String(j.goldUsed), goldScrap: String(j.goldScrap), goldCostPerG: String(j.goldCostPerG), commissionGoldRate: j.commissionGoldRate == null ? "" : String(j.commissionGoldRate), stoneCost: j.stoneCost == null ? "" : String(j.stoneCost), sellingPrice: String(j.sellingPrice) });
     setOpen(true);
   };
   const closeModal = () => { setOpen(false); setEditingId(null); resetForm(); };
@@ -730,8 +730,8 @@ function JobCostingView({ jobCosts, inquiries, inventory, goldRate, selectedInqu
     }
     try {
       const applicablePayload = editingId
-        ? { invoiceId: form.invoiceId, clientName: titleCase(form.clientName), itemName: titleCase(form.itemName), deadline: form.deadline || undefined, empId: form.empId, ...(rules.gold ? { goldSourceId: form.goldSourceId, goldUsed, goldCostPerG } : {}), ...(rules.scrap ? { goldScrap } : {}), ...(rules.stone ? { stoneCost } : {}), sellingPrice }
-        : { inquiryId: form.inquiryId, clientName: titleCase(form.clientName), itemName: titleCase(form.itemName), deadline: form.deadline || undefined, contactNum: form.contactNum, empId: form.empId, serviceType: form.serviceType, ...(rules.gold ? { goldSourceId: form.goldSourceId, goldUsed, goldCostPerG } : {}), ...(rules.scrap ? { goldScrap } : {}), ...(rules.stone ? { stoneCost } : {}), sellingPrice };
+        ? { invoiceId: form.invoiceId, clientName: titleCase(form.clientName), itemName: titleCase(form.itemName), deadline: form.deadline || undefined, empId: form.empId, ...(rules.gold ? { goldSourceId: form.goldSourceId, goldUsed, goldCostPerG } : {}), ...(rules.scrap ? { goldScrap } : {}), ...(form.serviceType === "Custom" ? { commissionGoldRate: form.commissionGoldRate || null } : {}), ...(rules.stone ? { stoneCost } : {}), sellingPrice }
+        : { inquiryId: form.inquiryId, clientName: titleCase(form.clientName), itemName: titleCase(form.itemName), deadline: form.deadline || undefined, contactNum: form.contactNum, empId: form.empId, serviceType: form.serviceType, ...(rules.gold ? { goldSourceId: form.goldSourceId, goldUsed, goldCostPerG } : {}), ...(rules.scrap ? { goldScrap } : {}), ...(form.serviceType === "Custom" ? { commissionGoldRate: form.commissionGoldRate || null } : {}), ...(rules.stone ? { stoneCost } : {}), sellingPrice };
       const payload = stripDisallowedFields(form.serviceType, applicablePayload);
       if (!editingId && !form.inquiryId) throw new Error("Choose a pending inquiry before creating job costing.");
       const response = await apiFetch(`${BASE_URL}/job-cost${editingId ? `/${encodeURIComponent(editingId)}` : ""}`, { method: editingId ? "PUT" : "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload) });
@@ -755,7 +755,7 @@ function JobCostingView({ jobCosts, inquiries, inventory, goldRate, selectedInqu
   return (
     <div className="space-y-4">
       <PageHeader title="Jobs" description="Manage job costs and workshop progress." action={<AddBtn onClick={() => { resetForm(); setEditingId(null); setOpen(true); }} label="Cost a pending inquiry" />} />
-      <JobsTable jobs={jobCosts} onEdit={editJob} onDelete={onDelete} onApprove={onApprove} onReady={onReady} onFinish={finishJob} />
+      <JobsTable jobs={jobCosts} onEdit={editJob} onDelete={onDelete} onApprove={onApprove} canApprove={job => isAdmin || !job.invoiceId.startsWith("LV-")} onReady={onReady} onFinish={finishJob} />
 
       {finishTarget && <FinishSaleModal key={finishTarget.jobCostId} job={finishTarget} inventory={inventory} onClose={() => setFinishTarget(null)} onFinish={materials => onFinish(finishTarget, materials)} />}
       {open && <Modal title={editingId ? "Edit job costing" : "Cost a pending inquiry"} onClose={closeModal} onSubmit={submit} submitLabel={editingId ? "Save changes" : "Save costing"} isSubmitting={isSubmitting} submitDisabled={!validStaff || (rules.gold && (goldSourceRequired || !!form.goldSourceId) && !form.goldUsed.trim()) || !!stockError || !!stockServerError} stickyLayout className="job-costing-modal max-w-6xl" formClassName="job-costing-form">
@@ -794,6 +794,10 @@ function JobCostingView({ jobCosts, inquiries, inventory, goldRate, selectedInqu
               </FF>}
               {rules.scrap && <FF label="Material scrap (g, optional)" helper={customerGold ? "Customer scrap stays outside shop inventory." : form.goldSourceId ? "Recovered into a separate scrap inventory pool." : "A material source is needed to recover scrap into inventory."}><input aria-label="Material scrap in grams" type="text" inputMode="decimal" className={ic} value={form.goldScrap} onChange={e => updateGold({ goldScrap: e.target.value })} /></FF>}
               {rules.gold && <FF label={!form.goldSourceId || customerGold ? "Material price per g (optional)" : "Material price per g"} helper={selectedGoldSource?.category === "SILVER" ? "Enter the silver cost per gram." : goldRate === null ? "Today's 24K: rate unavailable" : `Today's 24K: ₱${goldRate.toLocaleString("en-PH", { maximumFractionDigits: 0 })}/g`}><CurrencyInput aria-label="Material price per gram" className={ic} value={form.goldCostPerG} onChange={goldCostPerG => setForm(f => ({ ...f, goldCostPerG }))} required={!customerGold && !!form.goldSourceId} /></FF>}
+              {form.serviceType === "Custom" && <FF label="Gold market price per gram" helper="Used for commission on the remaining gold.">
+                <CurrencyInput aria-label="Gold market price per gram" className={ic} value={form.commissionGoldRate} onChange={commissionGoldRate => updateGold({ commissionGoldRate })} />
+                {goldRate != null && <Button type="button" variant="ghost" onClick={() => updateGold({ commissionGoldRate: goldRate.toFixed(2) })}>Use today’s 24K rate</Button>}
+              </FF>}
               {rules.stone && <FF label="Stone cost (optional)"><CurrencyInput aria-label="Stone cost (optional)" className={ic} value={form.stoneCost} onChange={stoneCost => setForm(f => ({ ...f, stoneCost }))} /></FF>}
               {rules.labor && <FF label="Labor cost (automatic)" helper={existingJob && !existingJob.hasInquiryQuote ? "30% of the invoice price." : "30% of the saved quoted price."}>
                 <CurrencyInput aria-label="Labor cost" className={`${ic} read-only-field`} value={laborCostInput} onChange={() => {}} readOnly placeholder="Select an inquiry" />
@@ -1758,19 +1762,23 @@ function AppContent() {
   }, [user?.empId, user?.mustChangePassword, reloadKey]);
 
   useEffect(() => {
-    if (tab !== "DAILY_SALES" || !user?.empId || user.mustChangePassword) return;
+    if (!user?.empId || user.mustChangePassword) return;
     const controller = new AbortController();
     const refresh = async () => {
       if (document.visibilityState !== "visible") return;
       try {
-        const response = await apiFetch(BASE_URL + "/sales", { signal: controller.signal });
-        if (response.ok) {
-          const rows = asRows(await response.json()).map(normalizeSale);
-          if (!controller.signal.aborted) setSales(rows);
-        }
+        const paths = tab === "DAILY_SALES" ? ["/job-cost", "/sales"] : ["/job-cost"];
+        await Promise.all(paths.map(async path => {
+          const response = await apiFetch(BASE_URL + path, { signal: controller.signal });
+          if (!response.ok) return;
+          const rows = asRows(await response.json());
+          if (controller.signal.aborted) return;
+          if (path === "/sales") setSales(rows.map(normalizeSale));
+          else setJobCosts(rows.map(normalizeJobCost));
+        }));
       } catch { /* Keep the last loaded sales until the next refresh. */ }
     };
-    void refresh();
+    if (tab === "DAILY_SALES" || tab === "JOB_COSTING") void refresh();
     const timer = window.setInterval(refresh, 30_000);
     return () => { controller.abort(); window.clearInterval(timer); };
   }, [tab, user?.empId, user?.mustChangePassword, reloadKey]);
@@ -1863,15 +1871,20 @@ function AppContent() {
     EXPENSES: Receipt, PROFIT_ANALYSIS: BarChart3, PAYROLL: Wallet, INVENTORY: Package,
     INQUIRIES: MessageSquare, APPROVALS: ShieldCheck, AUDIT_LOGS: ScrollText, USERS: UserRound, CHANGE_PASSWORD: ShieldCheck,
   };
+  const salesActionCount = sales.filter(sale => isSalesRecord(sale) && (sale.balance > 0 || sale.jobStatus === "Ready for Pickup")).length;
+  const jobActionCount = jobCosts.filter(job => ["Pending", "Approved", "In Progress", "Ready for Pickup"].includes(job.status) && (isAdmin || job.status !== "Pending" || !job.invoiceId.startsWith("LV-"))).length;
+
   const renderNavItem = (destination: Tab) => {
     const Icon = NAV_ICONS[destination];
-    const hasPendingApprovals = destination === "APPROVALS" && isAdmin && pendingApprovalCount > 0;
-    const label = hasPendingApprovals ? `${TAB_LABELS[destination]}, ${pendingApprovalCount} pending approvals` : TAB_LABELS[destination];
+    const count = destination === "APPROVALS" && isAdmin ? pendingApprovalCount
+      : destination === "DAILY_SALES" ? salesActionCount : destination === "JOB_COSTING" ? jobActionCount : 0;
+    const countLabel = destination === "APPROVALS" ? "pending approvals" : "records need action";
+    const label = count ? TAB_LABELS[destination] + ", " + count + " " + countLabel : TAB_LABELS[destination];
     return <Button asChild variant="ghost" key={destination}><Link to={viewHref(destination, search)} state={state} aria-current={tab === destination ? "page" : undefined} aria-label={label} title={sidebarCollapsed ? label : undefined}
       className="sidebar-nav-item">
       <Icon size={18} className="shrink-0" aria-hidden="true" />
       {!sidebarCollapsed && <span>{TAB_LABELS[destination]}</span>}
-      {hasPendingApprovals && <span className="approval-nav-badge" aria-hidden="true">{pendingApprovalCount}</span>}
+      {count > 0 && <span className="approval-nav-badge" aria-hidden="true">{count}</span>}
     </Link></Button>;
   };
 
@@ -1934,7 +1947,7 @@ function AppContent() {
 
             {tab === "DASHBOARD" && <Dashboard sales={sales} jobCosts={jobCosts} expenses={expenses} loading={dataLoading} error={dataError} isAdmin={isAdmin} goldRate={goldRate} goldStock={goldStock} goldLoading={goldLoading} goldStale={goldInfo?.stale ?? true} loadApprovals={loadDashboardApprovals} onJobs={() => setTab("JOB_COSTING")} approvalsHref={id => viewHref("APPROVALS", search, id)} onRetry={() => setReloadKey(k => k + 1)} onView={(title, record) => setViewRecord({ title, record })} />}
             {tab === "DAILY_SALES" && <DailySalesView isAdmin={isAdmin} sales={sales.filter(isSalesRecord)} jobCosts={jobCosts} onJobs={() => setTab("JOB_COSTING")} onUpdate={s => { setSales(p => p.map(item => item.invoiceId === s.invoiceId ? s : s.clientId && item.clientId === s.clientId ? { ...item, email: s.email } : item)); setReloadKey(k => k + 1); }} onDelete={id => deleteFromApi("sales", id, () => { const removed = sales.find(item => item.invoiceId === id); const linkedJob = jobCosts.find(item => item.jobCostId === removed?.jobCostId); setSales(p => p.filter(item => item.invoiceId !== id)); if (removed?.jobCostId) setJobCosts(p => p.filter(item => item.jobCostId !== removed.jobCostId)); if (linkedJob?.inquiryId) setInquiries(p => p.map(i => i.inquiryId === linkedJob.inquiryId ? { ...i, status: "Pending" } : i)); })} />}
-            {tab === "JOB_COSTING" && <JobCostingView goldRate={goldRate} jobCosts={jobCosts} inquiries={inquiries} inventory={inventory} selectedInquiryId={selectedInquiryForCosting} clearSelectedInquiry={() => setSelectedInquiryForCosting(null)} onAdd={j => { setReloadKey(k => k + 1); setJobCosts(p => [j, ...p]); if (j.sale) setSales(p => [j.sale!, ...p.filter(s => s.invoiceId !== j.sale!.invoiceId)]); setInquiries(p => p.map(i => i.inquiryId === j.inquiryId ? { ...i, status: "Approved" } : i)); }} onUpdate={j => { setReloadKey(k => k + 1); setJobCosts(p => p.map(item => item.jobCostId === j.jobCostId ? j : item)); if (j.sale) setSales(p => p.map(s => s.invoiceId === j.sale!.invoiceId ? j.sale! : s)); }} onDelete={j => deleteFromApi("job-cost", j.jobCostId, () => { setJobCosts(p => p.filter(item => item.jobCostId !== j.jobCostId)); setSales(p => p.filter(s => s.invoiceId !== j.invoiceId)); setInquiries(p => p.map(i => i.inquiryId === j.inquiryId ? { ...i, status: "Pending" } : i)); })} onApprove={async j => { try { const response = await apiFetch(`${BASE_URL}/job-cost/${encodeURIComponent(j.jobCostId)}/approve`, { method: "POST" }); const data = await response.json(); if (!response.ok) throw new Error(data.error ?? "Costing could not be approved."); setReloadKey(k => k + 1); } catch (error) { alert(error instanceof Error ? error.message : "Costing could not be approved."); } }} onReady={async j => { try { const response = await apiFetch(`${BASE_URL}/job-cost/${encodeURIComponent(j.jobCostId)}/ready`, { method: "POST" }); const data = await response.json(); if (!response.ok) throw new Error(data.error ?? "Item could not be marked ready."); const reason = data.notification?.sent ? (data.notification.reason ?? "Customer notification sent.") : (data.notification?.reason ?? "Customer notification could not be sent."); alert(`Marked ready for pickup. ${reason}`); setReloadKey(k => k + 1); } catch (error) { alert(error instanceof Error ? error.message : "Item could not be marked ready."); } }} onFinish={async (j, materials) => { const response = await apiFetch(`${BASE_URL}/sales/${encodeURIComponent(j.invoiceId)}/finish`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ invoiceId: j.invoiceId, clientName: titleCase(j.clientName), materials }) }); const data = await response.json(); if (!response.ok) throw new Error(data.error ?? "Sale could not be finished."); const sale = normalizeSale(data); setSales(p => [sale, ...p.filter(item => item.invoiceId !== sale.invoiceId)]); setJobCosts(p => p.map(item => item.jobCostId === j.jobCostId ? { ...item, status: "Finished", sale } : item)); setInquiries(p => p.map(i => i.inquiryId === j.inquiryId ? { ...i, status: "Finished" } : i)); setReloadKey(k => k + 1); notify("Sale completed."); }} />}
+            {tab === "JOB_COSTING" && <JobCostingView isAdmin={isAdmin} goldRate={goldRate} jobCosts={jobCosts} inquiries={inquiries} inventory={inventory} selectedInquiryId={selectedInquiryForCosting} clearSelectedInquiry={() => setSelectedInquiryForCosting(null)} onAdd={j => { setReloadKey(k => k + 1); setJobCosts(p => [j, ...p]); if (j.sale) setSales(p => [j.sale!, ...p.filter(s => s.invoiceId !== j.sale!.invoiceId)]); setInquiries(p => p.map(i => i.inquiryId === j.inquiryId ? { ...i, status: "Approved" } : i)); }} onUpdate={j => { setReloadKey(k => k + 1); setJobCosts(p => p.map(item => item.jobCostId === j.jobCostId ? j : item)); if (j.sale) setSales(p => p.map(s => s.invoiceId === j.sale!.invoiceId ? j.sale! : s)); }} onDelete={j => deleteFromApi("job-cost", j.jobCostId, () => { setJobCosts(p => p.filter(item => item.jobCostId !== j.jobCostId)); setSales(p => p.filter(s => s.invoiceId !== j.invoiceId)); setInquiries(p => p.map(i => i.inquiryId === j.inquiryId ? { ...i, status: "Pending" } : i)); })} onApprove={async j => { try { const response = await apiFetch(`${BASE_URL}/job-cost/${encodeURIComponent(j.jobCostId)}/approve`, { method: "POST" }); const data = await response.json(); if (!response.ok) throw new Error(data.error ?? "Costing could not be approved."); setReloadKey(k => k + 1); } catch (error) { alert(error instanceof Error ? error.message : "Costing could not be approved."); } }} onReady={async j => { try { const response = await apiFetch(`${BASE_URL}/job-cost/${encodeURIComponent(j.jobCostId)}/ready`, { method: "POST" }); const data = await response.json(); if (!response.ok) throw new Error(data.error ?? "Item could not be marked ready."); const reason = data.notification?.sent ? (data.notification.reason ?? "Customer notification sent.") : (data.notification?.reason ?? "Customer notification could not be sent."); alert(`Marked ready for pickup. ${reason}`); setReloadKey(k => k + 1); } catch (error) { alert(error instanceof Error ? error.message : "Item could not be marked ready."); } }} onFinish={async (j, materials) => { const response = await apiFetch(`${BASE_URL}/sales/${encodeURIComponent(j.invoiceId)}/finish`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ invoiceId: j.invoiceId, clientName: titleCase(j.clientName), materials }) }); const data = await response.json(); if (!response.ok) throw new Error(data.error ?? "Sale could not be finished."); const sale = normalizeSale(data); setSales(p => [sale, ...p.filter(item => item.invoiceId !== sale.invoiceId)]); setJobCosts(p => p.map(item => item.jobCostId === j.jobCostId ? { ...item, status: "Finished", sale } : item)); setInquiries(p => p.map(i => i.inquiryId === j.inquiryId ? { ...i, status: "Finished" } : i)); setReloadKey(k => k + 1); notify("Sale completed."); }} />}
             {tab === "INVENTORY" && <GoldInventoryView isAdmin={isAdmin} onDetailsSaved={() => setReloadKey(k => k + 1)} inventory={inventory} goldRate={goldRate} onAdd={e => { setInventory(p => [...p, e]); setReloadKey(k => k + 1); }} onUpdate={e => { setInventory(p => p.map(item => item.id === e.id ? e : item)); setReloadKey(k => k + 1); }} onDelete={id => deleteFromApi("inventory", id, () => { setInventory(p => p.filter(item => item.id !== id)); setReloadKey(k => k + 1); })} />}
             {tab === "INQUIRIES" && <InquiriesView inquiries={inquiries} onAdd={i => setInquiries(p => [i, ...p])} onUpdate={i => setInquiries(p => p.map(item => item.inquiryId === i.inquiryId ? i : item))} onDelete={id => deleteFromApi("inquiries", id, () => setInquiries(p => p.filter(item => item.inquiryId !== id)))} onStartCosting={id => { setSelectedInquiryForCosting(id); setTab("JOB_COSTING"); }} />}
             {tab === "PAYROLL" && isAdmin && dataLoading && <p role="status" className="text-sm text-muted-foreground">Loading payroll records…</p>}

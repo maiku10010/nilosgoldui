@@ -11,9 +11,9 @@ type Status = typeof statuses[number];
 type Advance = { id: string; date: string; amount: string };
 type EmployeePayroll = {
   empId: string; empName: string; status: Status;
-  gross: string; deduction: string; net: string;
+  gross: string; commission?: string; deduction: string; net: string;
   dailyRate: string | null; daysWorked: string | null;
-  jobs: { invoiceId: string; jobCostId?: string; date: string; itemName: string; laborCost: string }[];
+  jobs: { invoiceId: string; jobCostId?: string; date: string; itemName: string; laborCost: string; commission?: string }[];
   advances: Advance[]; deductions: Advance[];
 };
 
@@ -151,7 +151,7 @@ function PayrollEmployee({ record, month, save }: {
     }
   };
 
-  const totalLines = [[record.dailyRate != null ? "Gross daily pay" : "Gross labor total", record.gross], ["Previous Month Cash Advance Deduction", record.deduction], ["Net payable", record.net]];
+  const totalLines = [["Gross pay", record.gross], ["Previous Month Cash Advance Deduction", record.deduction], ["Net payable", record.net]];
   return <details className="group rounded-xl border border-border bg-card">
     <summary className="flex cursor-pointer list-none flex-wrap items-center justify-between gap-3 rounded-[inherit] p-4 focus-visible:outline-2 focus-visible:outline-ring [&::-webkit-details-marker]:hidden">
       <span className="min-w-0">
@@ -189,9 +189,10 @@ function PayrollEmployee({ record, month, save }: {
       {record.jobs.length ? <ul className="divide-y divide-border border-y border-border text-sm" aria-label="Assigned sales">
         {record.jobs.map(job => <li key={job.invoiceId} className="flex justify-between gap-3 py-2">
           <div><div>{job.itemName}</div><div className="text-xs text-muted-foreground">{job.invoiceId} · {job.date}</div></div>
-          <span className="shrink-0 tabular-nums">{money.format(Number(job.laborCost))}</span>
+          <div className="shrink-0 text-right tabular-nums">{money.format(Number(job.laborCost))}{Number(job.commission) > 0 && <div className="text-xs text-muted-foreground">Commission {money.format(Number(job.commission))}</div>}</div>
         </li>)}
       </ul> : <p className="text-sm text-muted-foreground">No assigned sales this month.</p>}
+      {Number(record.commission) > 0 && <p className="text-sm text-muted-foreground">Gold commission included in gross pay {money.format(Number(record.commission))}</p>}
       <dl className="space-y-2 text-sm">
         {totalLines.map(([label, value], index) => <div key={label} className={`flex justify-between gap-3 ${index === 2 ? "border-t border-border pt-2 font-semibold" : ""}`}>
           <dt>{label}</dt><dd className="shrink-0 tabular-nums">{money.format(index === 1 && Number(value) ? -Number(value) : Number(value))}</dd>

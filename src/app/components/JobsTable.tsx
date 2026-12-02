@@ -21,8 +21,9 @@ function Cost({ value }: { value: number | null }) {
   return value == null || value === 0 ? <span className="text-muted-foreground">—</span> : <>{currency(value)}</>;
 }
 
-export function JobsTable<T extends JobTableRecord>({ jobs, onEdit, onDelete, onApprove, onReady, onFinish }: {
+export function JobsTable<T extends JobTableRecord>({ jobs, onEdit, onDelete, onApprove, canApprove, onReady, onFinish }: {
   jobs: T[]; onEdit: (job: T) => void; onDelete: (job: T) => void;
+  canApprove: (job: T) => boolean;
   onApprove: (job: T) => void; onReady: (job: T) => void; onFinish: (job: T) => void;
 }) {
   const [query, setQuery] = useSearchText("jobSearch");
@@ -101,7 +102,7 @@ export function JobsTable<T extends JobTableRecord>({ jobs, onEdit, onDelete, on
               <td><div className="flex items-center gap-1">
                 <div className="table-row-actions"><Tooltip><TooltipTrigger asChild><Button variant="ghost" size="icon" aria-label={`Edit job ${id}`} onClick={() => onEdit(job)}><PenSquare size={16} /></Button></TooltipTrigger><TooltipContent>Edit job</TooltipContent></Tooltip>
                 <Tooltip><TooltipTrigger asChild><Button variant="ghost" size="icon" className="row-action-delete" aria-label={`Delete job ${id}`} onClick={() => onDelete(job)}><Trash2 size={16} /></Button></TooltipTrigger><TooltipContent>Delete job</TooltipContent></Tooltip></div>
-                {job.status === "Pending" && <Button variant="secondary" size="sm" onClick={() => onApprove(job)}>Approve</Button>}
+                {job.status === "Pending" && canApprove(job) && <Button variant="secondary" size="sm" onClick={() => onApprove(job)}>Approve</Button>}
                 {["Approved", "In Progress"].includes(job.status) && <Button variant="secondary" size="sm" onClick={() => onReady(job)}>Mark ready</Button>}
                 {job.status === "Ready for Pickup" && <Button variant="secondary" size="sm" onClick={() => onFinish(job)}>Finish sale</Button>}
               </div></td>
