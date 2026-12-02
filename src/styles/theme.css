@@ -606,11 +606,11 @@ tr:hover .table-row-actions, tr:focus-within .table-row-actions { opacity: 1; }
 
 /* Keep approval notifications visible in expanded, collapsed, and mobile navigation. */
 .sidebar-nav-item:has(.approval-nav-badge) { padding-right: 36px; }
-.dashboard-sidebar .sidebar-nav-item > .approval-nav-badge { position: absolute; top: 2px; right: 2px; display: inline-flex; align-items: center; justify-content: center; min-width: 20px; height: 20px; padding-inline: 5px; border-radius: 999px; background: oklch(0.82 0.12 86); color: oklch(0.27 0.05 257); font-size: 11px; font-weight: 700; line-height: 1; font-variant-numeric: tabular-nums; pointer-events: none; }
+.dashboard-sidebar .sidebar-nav-item > .approval-nav-badge { position: absolute; top: 2px; right: 2px; display: inline-flex; align-items: center; justify-content: center; min-width: 20px; height: 20px; padding-inline: 5px; border-radius: 999px; background: oklch(0.78 0.14 86 / 23%); color: light-dark(oklch(0.37 0.084 70), oklch(0.89 0.09 88)); font-size: 11px; font-weight: 700; line-height: 1; font-variant-numeric: tabular-nums; pointer-events: none; }
 
 .app-select-trigger:active { background: var(--muted); }
 .app-select-menu { transform-origin: var(--radix-select-content-transform-origin); }
-.status-pill { display: inline-flex; align-items: center; border-radius: 6px; padding: 4px 8px; font-size: 12px; line-height: 1rem; font-weight: 500; white-space: nowrap; background: oklch(0.92 0.022 250); color: oklch(0.36 0.045 250); }
-.status-pill[data-tone="success"] { background: oklch(0.93 0.06 152); color: oklch(0.35 0.1 152); }
-.status-pill[data-tone="warning"] { background: oklch(0.95 0.055 78); color: oklch(0.39 0.09 65); }
-.status-pill[data-tone="outstanding"] { background: oklch(0.9 0.105 78); color: oklch(0.33 0.09 57); font-weight: 600; }
+.status-pill { display: inline-flex; align-items: center; border-radius: 6px; padding: 4px 8px; font-size: 12px; line-height: 1rem; font-weight: 500; white-space: nowrap; background: oklch(0.59 0.06 250 / 11%); color: light-dark(oklch(0.36 0.045 250), oklch(0.84 0.035 250)); }
+.status-pill[data-tone="success"] { background: oklch(0.64 0.14 152 / 12%); color: light-dark(oklch(0.35 0.10 152), oklch(0.86 0.10 152)); }
+.status-pill[data-tone="warning"] { background: oklch(0.74 0.15 78 / 13%); color: light-dark(oklch(0.39 0.09 65), oklch(0.88 0.09 78)); }
+.status-pill[data-tone="outstanding"] { background: oklch(0.73 0.16 72 / 21%); color: light-dark(oklch(0.33 0.09 57), oklch(0.90 0.11 78)); font-weight: 600; }
