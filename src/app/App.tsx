@@ -18,8 +18,7 @@ import { DateRangePicker } from "./components/DateRangePicker";
 import { DatePicker } from "./components/DatePicker";
 import { CurrencyInput } from "./components/CurrencyInput";
 import { salePaymentSummary } from "../moneyInput";
-import { jobStatuses } from "../jobsTable";
-import { paymentStatuses, paymentStatus, isSalesRecord, pickupLabel } from "../saleStatus";
+import { paymentStatus, isSalesRecord, pickupLabel } from "../saleStatus";
 import { costingSummary, goldStockError, goldStockSources, jobMaterialSource, gramsToMilligrams, milligramsToGrams } from "../goldStock";
 import { roundTwo } from "../rounding";
 import { BrowserRouter, Link, useLocation, useNavigate } from "react-router";
@@ -438,8 +437,6 @@ function DailySalesView({ sales, jobCosts, onUpdate, onDelete, onJobs, isAdmin }
   const [startDate, setStartDate] = useState("");
   const [endDate, setEndDate] = useState("");
   const [typeFilter, setTypeFilter] = useState("All");
-  const [jobStatusFilter, setJobStatusFilter] = useViewParam<string>("salesJobStatus", "", value => !value || jobStatuses.some(status => status === value));
-  const [paymentFilter, setPaymentFilter] = useViewParam<string>("salesPaymentStatus", "", value => !value || paymentStatuses.some(status => status === value));
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(25);
   const [selectedSale, setSelectedSale] = useState<Sale | null>(null);
@@ -500,22 +497,25 @@ function DailySalesView({ sales, jobCosts, onUpdate, onDelete, onJobs, isAdmin }
   const salesWithStaff = useMemo(() => {
     const staffByJob = new Map(jobCosts.map(job => [job.jobCostId, job.empId]));
     const staffByInvoice = new Map(jobCosts.map(job => [job.invoiceId, job.empId]));
-    return sales.map(sale => ({ ...sale, staffId: sale.empId ?? staffByJob.get(sale.jobCostId ?? "") ?? staffByInvoice.get(sale.invoiceId) ?? "" }));
+    return sales.map(sale => ({
+      ...sale,
+      staffId: sale.empId ?? staffByJob.get(sale.jobCostId ?? "") ?? staffByInvoice.get(sale.invoiceId) ?? "",
+      jobStatusSort: pickupLabel(selectedStatus(sale, jobCosts)),
+      paymentStatusSort: paymentStatus(sale.price, sale.payment),
+    }));
   }, [sales, jobCosts]);
   const invalidRange = !!startDate && !!endDate && startDate > endDate;
-  const matchingSales = useMemo(() => salesWithStaff.filter(s =>
-    (!startDate || s.date >= startDate) && (!endDate || s.date <= endDate) &&
-    (!jobStatusFilter || selectedStatus(s, jobCosts) === jobStatusFilter) &&
-    (!paymentFilter || paymentStatus(s.price, s.payment) === paymentFilter) &&
+  const filtered = sortRecords(useMemo(() => salesWithStaff.filter(s =>
+    (!startDate || s.date >= startDate) && (!endDate || s.date <= endDate) && (typeFilter === "All" || s.serviceType === typeFilter) &&
     [s.clientName, s.invoiceId, s.serviceType, s.status, s.staffId].some(v => v.toLowerCase().includes(q.toLowerCase()))
-  ), [salesWithStaff, q, startDate, endDate, jobStatusFilter, paymentFilter, jobCosts]);
-  const filtered = sortRecords(matchingSales.filter(s => typeFilter === "All" || s.serviceType === typeFilter), sort);
+  ), [salesWithStaff, q, startDate, endDate, typeFilter]), sort);
   const pages = Math.max(1, Math.ceil(filtered.length / pageSize));
   const currentPage = Math.min(page, pages);
   const visibleSales = filtered.slice((currentPage - 1) * pageSize, currentPage * pageSize);
   const typeCounts = useMemo(() => {
-    return Object.fromEntries(["All", "Repair", "Custom", "Cleaning", "Resize"].map(type => [type, type === "All" ? matchingSales.length : matchingSales.filter(s => s.serviceType === type).length])) as Record<string, number>;
-  }, [matchingSales]);
+    const base = salesWithStaff.filter(s => (!startDate || s.date >= startDate) && (!endDate || s.date <= endDate) && [s.clientName, s.invoiceId, s.serviceType, s.status, s.staffId].some(v => v.toLowerCase().includes(q.toLowerCase())));
+    return Object.fromEntries(["All", "Repair", "Custom", "Cleaning", "Resize"].map(type => [type, type === "All" ? base.length : base.filter(s => s.serviceType === type).length])) as Record<string, number>;
+  }, [salesWithStaff, startDate, endDate, q]);
   const totalSales = filtered.reduce((sum, sale) => sum + sale.price, 0);
   const collected = filtered.reduce((sum, sale) => sum + sale.payment, 0);
   const outstanding = filtered.reduce((sum, sale) => sum + sale.balance, 0);
@@ -572,24 +572,12 @@ function DailySalesView({ sales, jobCosts, onUpdate, onDelete, onJobs, isAdmin }
       <div className="rounded-xl border border-border bg-card p-4"><div className="text-xs text-muted-foreground">Outstanding balance</div><div className="mt-1 text-xl font-semibold tabular-nums">{balanceValue(outstanding)}</div></div>
       <div className="rounded-xl border border-border bg-card p-4"><div className="text-xs text-muted-foreground">Number of invoices</div><div className="mt-1 text-xl font-semibold tabular-nums">{filtered.length.toLocaleString()}</div></div>
     </section>
-    <div className="flex flex-wrap items-center justify-between gap-3"><div className="flex flex-wrap gap-2" role="group" aria-label="Filter sales by type">{["All", "Repair", "Custom", "Cleaning", "Resize"].map(type => <Button key={type} variant={typeFilter === type ? "secondary" : "ghost"} aria-pressed={typeFilter === type} onClick={() => { setTypeFilter(type); setPage(1); }} className="text-sm">{type}<span className="ml-1 rounded bg-muted px-1.5 text-xs tabular-nums">{typeCounts[type] ?? 0}</span></Button>)}</div>
-      <div className="flex flex-wrap items-center gap-2">
-        <select aria-label="Filter sales by job status" className={ic + " w-auto"} value={jobStatusFilter} onChange={event => { setJobStatusFilter(event.target.value); setPage(1); }}>
-          <option value="">All job statuses</option>
-          {jobStatuses.map(status => <option key={status} value={status}>{pickupLabel(status)}</option>)}
-        </select>
-        <select aria-label="Filter sales by payment status" className={ic + " w-auto"} value={paymentFilter} onChange={event => { setPaymentFilter(event.target.value); setPage(1); }}>
-          <option value="">All payment statuses</option>
-          {paymentStatuses.map(status => <option key={status}>{status}</option>)}
-        </select>
-        <SearchBar value={q} onChange={value => { setQ(value); setPage(1); }} placeholder="Search client, invoice, type, or Employee ID…" />
-      </div>
-    </div>
+    <div className="flex flex-wrap items-center justify-between gap-3"><div className="flex flex-wrap gap-2" role="group" aria-label="Filter sales by type">{["All", "Repair", "Custom", "Cleaning", "Resize"].map(type => <Button key={type} variant={typeFilter === type ? "secondary" : "ghost"} aria-pressed={typeFilter === type} onClick={() => { setTypeFilter(type); setPage(1); }} className="text-sm">{type}<span className="ml-1 rounded bg-muted px-1.5 text-xs tabular-nums">{typeCounts[type] ?? 0}</span></Button>)}</div><SearchBar value={q} onChange={value => { setQ(value); setPage(1); }} placeholder="Search client, invoice, type, or Employee ID…" /></div>
     <div className="sales-table-scroll rounded-xl border border-border"><table className="w-full min-w-[1180px] text-xs font-sans">
       <thead className="sticky top-0 z-10"><tr>
         {[["Date", "date"], ["Invoice #", "invoiceId"], ["Client", "clientName"], ["Contact", "contactNum"], ["Type", "serviceType"], ["Employee ID", "staffId"]].map(([h, k]) => <SortableHeader key={h} label={h} sortKey={k} sort={sort} onSort={toggleSort} />)}
         {[["Total price", "price"], ["Collected", "payment"], ["Balance", "balance"]].map(([h, k]) => <SortableHeader key={h} label={h} sortKey={k} sort={sort} onSort={toggleSort} align="right" />)}
-        <th className={thc}>Job status</th><th className={thc}>Payment</th><th className={thc}>Actions</th>
+        <SortableHeader label="Job status" sortKey="jobStatusSort" sort={sort} onSort={toggleSort} /><SortableHeader label="Payment" sortKey="paymentStatusSort" sort={sort} onSort={toggleSort} /><th className={thc}>Actions</th>
       </tr></thead>
       <tbody>{visibleSales.map(s => <TRow key={s.id} onClick={() => setSelectedSale(s)}>
         <td className={tdc + " h-11 !py-1"}>{fmtDate(s.date)}</td><td className={tdc + " h-11 !py-1 text-muted-foreground"}><Button variant="ghost" aria-label={`View invoice ${s.invoiceId}`} className="h-8 px-1 font-mono text-xs" onClick={event => { event.stopPropagation(); setSelectedSale(s); }}>{s.invoiceId}</Button></td><td className={tdc + " h-11 !py-1 font-medium"}>{s.clientName}</td><td className={tdc + " h-11 !py-1 text-muted-foreground"}>{formatContact(s.contactNum)}</td>

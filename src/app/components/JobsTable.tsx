@@ -5,7 +5,7 @@ import { ArrowUpDown, ChevronDown, ChevronRight, ChevronUp, PenSquare, Search, T
 import { Button } from "./ui/button";
 import { Badge } from "./ui/badge";
 import { Tooltip, TooltipContent, TooltipTrigger } from "./ui/tooltip";
-import { jobId, jobStatuses, jobType, selectJobs, type JobFilter, type JobSortKey, type JobTableRecord } from "../../jobsTable";
+import { jobId, jobType, selectJobs, type JobFilter, type JobSortKey, type JobTableRecord } from "../../jobsTable";
 
 const currency = (value: number) => new Intl.NumberFormat("en-PH", { style: "currency", currency: "PHP" }).format(value);
 const columns: { label: string; key: JobSortKey; numeric?: boolean }[] = [
@@ -28,7 +28,6 @@ export function JobsTable<T extends JobTableRecord>({ jobs, onEdit, onDelete, on
 }) {
   const [query, setQuery] = useSearchText("jobSearch");
   const [filter, setFilter] = useViewParam<JobFilter>("jobStatus", "all", value => filters.some(item => item.value === value));
-  const [status, setStatus] = useViewParam<string>("jobExactStatus", "all", value => value === "all" || jobStatuses.some(option => option === value));
   const [typeFilter, setTypeFilter] = useViewParam<string>("jobType", "all", value => value === "all" || typeFilters.includes(value));
   const [missingCostsOnly, setMissingCostsOnly] = useViewParam<boolean>("jobMissingCosts", false);
   const [sortKey, setSortKey] = useViewParam<JobSortKey>("jobSort", "jobId", value => columns.some(column => column.key === value));
@@ -36,7 +35,7 @@ export function JobsTable<T extends JobTableRecord>({ jobs, onEdit, onDelete, on
   const [page, setPage] = useViewParam<number>("jobPage", 1);
   const [pageSize, setPageSize] = useViewParam<number>("jobSize", 25, value => [10, 25, 50].includes(value));
   const [expanded, setExpanded] = useState<Set<string>>(new Set());
-  const result = useMemo(() => selectJobs(jobs, { query, filter, status, type: typeFilter, missingCostsOnly, sortKey, direction: ascending ? 1 : -1, page, pageSize }), [jobs, query, filter, status, typeFilter, missingCostsOnly, sortKey, ascending, page, pageSize]);
+  const result = useMemo(() => selectJobs(jobs, { query, filter, type: typeFilter, missingCostsOnly, sortKey, direction: ascending ? 1 : -1, page, pageSize }), [jobs, query, filter, typeFilter, missingCostsOnly, sortKey, ascending, page, pageSize]);
   const toggleSort = (key: JobSortKey) => {
     setSortKey(key);
     setAscending(sortKey !== key || !ascending);
@@ -46,18 +45,12 @@ export function JobsTable<T extends JobTableRecord>({ jobs, onEdit, onDelete, on
     <div className="jobs-filter-row">
       <div role="group" aria-label="Filter jobs by status" className="jobs-status-tabs">
         {filters.map(item => <button key={item.value} type="button"
-          aria-pressed={status === "all" && filter === item.value} onClick={() => { setStatus("all"); setFilter(item.value); setPage(1); }}
-          className={`approval-tab jobs-status-tab ${status === "all" && filter === item.value ? "approval-tab-active" : ""}`}>
+          aria-pressed={filter === item.value} onClick={() => { setFilter(item.value); setPage(1); }}
+          className={`approval-tab jobs-status-tab ${filter === item.value ? "approval-tab-active" : ""}`}>
           {item.label}<span className="tabular-nums">{result.counts[item.value]}</span>
         </button>)}
       </div>
       <div className="jobs-filter-controls">
-        <label className="jobs-type-select"><span>Status</span>
-          <select aria-label="Filter jobs by individual status" value={status} onChange={event => { setStatus(event.target.value); setPage(1); }}>
-            <option value="all">Any status</option>
-            {jobStatuses.map(option => <option key={option}>{option}</option>)}
-          </select>
-        </label>
         <label className="jobs-type-select"><span>Type:</span>
           <select aria-label="Filter jobs by type" value={typeFilter} onChange={event => { setTypeFilter(event.target.value); setPage(1); }}>
             <option value="all">All</option>

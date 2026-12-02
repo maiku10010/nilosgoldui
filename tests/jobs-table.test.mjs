@@ -90,14 +90,3 @@ test('Staff ID and name are searchable and IDs sort numerically with unassigned 
   assert.deepEqual(selectJobs(jobs, { ...options, query: 'aria' }).rows.map(jobId), ['JOB-1']);
   assert.deepEqual(selectJobs(jobs, { ...options, sortKey: 'empId' }).rows.map(jobId), ['JOB-3', 'JOB-1', 'JOB-2']);
 });
-
-test('individual job statuses compose with service type and search', () => {
-  const jobs = [
-    job(1, { status: 'Pending' }),
-    job(2, { status: 'READY_FOR_PICKUP' }),
-    job(3, { status: 'Ready for Pickup', serviceType: 'Cleaning' }),
-  ];
-  const result = selectJobs(jobs, { ...options, status: 'Ready for Pickup', type: 'Repair', query: 'Client' });
-  assert.deepEqual(result.rows.map(jobId), ['JOB-2']);
-  assert.equal(selectJobs(jobs, { ...options, status: 'Released' }).total, 0);
-});
