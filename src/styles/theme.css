@@ -606,7 +606,7 @@ tr:hover .table-row-actions, tr:focus-within .table-row-actions { opacity: 1; }
 
 /* Keep approval notifications visible in expanded, collapsed, and mobile navigation. */
 .sidebar-nav-item:has(.approval-nav-badge) { padding-right: 36px; }
-.dashboard-sidebar .sidebar-nav-item > .approval-nav-badge { position: absolute; top: 2px; right: 2px; display: inline-flex; align-items: center; justify-content: center; min-width: 20px; height: 20px; padding-inline: 5px; border-radius: 999px; background: oklch(0.64 0.20 25 / 16%); color: light-dark(oklch(0.40 0.16 25), oklch(0.85 0.09 25)); font-size: 11px; font-weight: 700; line-height: 1; font-variant-numeric: tabular-nums; pointer-events: none; }
+.dashboard-sidebar .sidebar-nav-item > .approval-nav-badge { position: absolute; top: 2px; right: 2px; display: inline-flex; align-items: center; justify-content: center; min-width: 20px; height: 20px; padding-inline: 5px; border-radius: 999px; background: oklch(0.53 0.21 26); color: white; font-size: 11px; font-weight: 700; line-height: 1; font-variant-numeric: tabular-nums; pointer-events: none; }
 
 .app-select-trigger:active { background: var(--muted); }
 .app-select-menu { transform-origin: var(--radix-select-content-transform-origin); }
