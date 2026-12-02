@@ -1,20 +1,24 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { selectJobs, jobId, jobGroup, jobType } from '../src/jobsTable.ts';
+import { selectJobs, jobId, jobGroup, jobType, overdueDays } from '../src/jobsTable.ts';
 const job = (id, overrides = {}) => ({ jobCostId: `internal-${id}`, invoiceId: `JOB-${id}`, clientName: `Client ${id}`, status: 'In Progress', goldUsed: 2, goldCostPerG: 500, goldCost: 1000, stoneCost: 0, laborCost: 100, sellingPrice: 2000, totalCost: 1100, profit: 900, marginPct: 45, sale: { serviceType: 'Repair' }, ...overrides });
 const options = { query: '', filter: 'all', sortKey: 'jobId', direction: 1, page: 1, pageSize: 10 };
 
-test('groups days before pagination, sorts within each day and marks continued groups', () => {
+test('groups by date with full subtotals across pages and keeps other sorts flat', () => {
   const jobs = [job(1, { jobDate: '2026-11-12', profit: 500 }), job(2, { jobDate: '2026-11-13', profit: 300 }), job(3, { jobDate: '2026-11-12T17:00:00Z', profit: 100 }), job(4)];
-  const first = selectJobs(jobs, { ...options, sortKey: 'profit', pageSize: 1 });
-  assert.deepEqual(first.rows.map(jobId), ['JOB-3']);
+  const first = selectJobs(jobs, { ...options, sortKey: 'jobDate', direction: -1, pageSize: 1 });
+  assert.deepEqual(first.rows.map(jobId), ['JOB-2']);
+  assert.deepEqual(first.dayTotals.get('2026-11-13'), { count: 2, subtotal: 4000 });
   assert.equal(first.continuedDay, false);
-  const second = selectJobs(jobs, { ...options, sortKey: 'profit', pageSize: 1, page: 2 });
-  assert.deepEqual(second.rows.map(jobId), ['JOB-2']);
+  const second = selectJobs(jobs, { ...options, sortKey: 'jobDate', direction: -1, pageSize: 1, page: 2 });
+  assert.deepEqual(second.rows.map(jobId), ['JOB-3']);
   assert.equal(second.continuedDay, true);
-  const third = selectJobs(jobs, { ...options, sortKey: 'profit', pageSize: 1, page: 3 });
+  const third = selectJobs(jobs, { ...options, sortKey: 'jobDate', direction: -1, pageSize: 1, page: 3 });
   assert.deepEqual(third.rows.map(jobId), ['JOB-1']);
   assert.equal(third.continuedDay, false);
+  const flat = selectJobs(jobs, { ...options, sortKey: 'profit' });
+  assert.deepEqual(flat.rows.map(jobId), ['JOB-3', 'JOB-2', 'JOB-1', 'JOB-4']);
+  assert.equal(flat.dateKey, null);
 });
 
 test('active job filters include pending, approved and ready jobs without a completed sale', () => {
@@ -89,4 +93,37 @@ test('Staff ID and name are searchable and IDs sort numerically with unassigned 
   assert.deepEqual(selectJobs(jobs, { ...options, query: 'emp-2' }).rows.map(jobId), ['JOB-3']);
   assert.deepEqual(selectJobs(jobs, { ...options, query: 'aria' }).rows.map(jobId), ['JOB-1']);
   assert.deepEqual(selectJobs(jobs, { ...options, sortKey: 'empId' }).rows.map(jobId), ['JOB-3', 'JOB-1', 'JOB-2']);
+});
+
+test('low-margin filter uses the 30% cutoff, excludes missing costs and searches padded IDs', () => {
+  const jobs = [
+    job(1, { marginPct: 30 }),
+    job(2, { marginPct: 29.99, invoiceId: '2026-12-2-T412747' }),
+    job(3, { marginPct: -5 }),
+    job(4, { marginPct: 0, totalCost: 0 }),
+  ];
+  assert.deepEqual(selectJobs(jobs, { ...options, lowMarginOnly: true, sortKey: 'marginPct' }).rows.map(jobId), ['JOB-3', '2026-12-02-T412747']);
+  for (const query of ['2026-12-2-T412747', '2026-12-02-T412747']) {
+    assert.equal(selectJobs(jobs, { ...options, query }).rows[0].jobCostId, 'internal-2');
+  }
+});
+
+test('due-date sorting uses delivery dates only for in-progress jobs', () => {
+  const jobs = [
+    job(1, { deadline: '2026-12-3' }),
+    job(2, { deadline: '2026-12-02', status: 'Finished' }),
+    job(3, { deadline: '2026-12-01' }),
+  ];
+  const result = selectJobs(jobs, { ...options, sortKey: 'deadline' });
+  assert.deepEqual(result.rows.map(jobId), ['JOB-3', 'JOB-1', 'JOB-2']);
+  assert.equal(result.dayTotals.get('2026-12-03').count, 1);
+});
+
+test('date filter uses Manila dates and overdue counts calendar days', () => {
+  const jobs = [job(1, { jobDate: '2026-12-02T17:00:00Z' }), job(2, { jobDate: '2026-12-02' })];
+  assert.deepEqual(selectJobs(jobs, { ...options, date: '2026-12-03' }).rows.map(jobId), ['JOB-1']);
+  assert.equal(overdueDays('2026-11-21', '2026-12-03'), 12);
+  assert.equal(overdueDays('2026-12-03', '2026-12-03'), 0);
+  assert.equal(overdueDays('2026-12-04', '2026-12-03'), 0);
+  assert.equal(overdueDays('', '2026-12-03'), 0);
 });
