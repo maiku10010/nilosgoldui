@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { costingSummary, goldStockError, goldStockSources, jobMaterialSource, gramsToMilligrams, milligramsToGrams } from "../src/goldStock.ts";
+import { costingSummary, goldStockError, goldStockSources, jobMaterialSource, gramsToMilligrams, milligramsToGrams, materialStockWarning } from "../src/goldStock.ts";
 
 const row = (data = {}) => ({ referenceId: "18K-IN", category: "GOLD", goldKarat: 18, unit: "grams", itemName: "Gold · 18K", quantityIn: "1.2", quantityOut: "0", quantityLoss: "0", ...data });
 
@@ -61,4 +61,12 @@ test("silver pools stay separate from gold, other silver items, and recovered sc
   assert.equal(jobMaterialSource(stock, { jobCostId: "SILVER-JOB", goldKarat: null }).referenceId, silver.referenceId);
   assert.equal(jobMaterialSource(stock, { jobCostId: "SILVER-JOB", goldKarat: null }).availableMg, 2000);
   assert.equal(jobMaterialSource(stock, { jobCostId: "GOLD-JOB", goldKarat: 18 }).category, "GOLD");
+});
+
+test("total weight over stock gives a warning without changing allocation rules", () => {
+  const [source] = goldStockSources([row()]);
+  assert.equal(materialStockWarning("1", "0.2", source), "");
+  assert.match(materialStockWarning("1", "0.201", source), /exceeds the 1.2 g available/);
+  assert.equal(materialStockWarning("1", "0.201"), "");
+  assert.equal(goldStockError("1", "0.201", source), "");
 });

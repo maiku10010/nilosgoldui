@@ -59,6 +59,14 @@ export function goldStockError(used: string, scrap: string, source: ReturnType<t
   return "";
 }
 
+/** Scrap is tracked separately from usage, so combined weight is advisory. */
+export function materialStockWarning(used: string, scrap: string, source?: ReturnType<typeof goldStockSources>[number]) {
+  const usedMg = gramsToMilligrams(used || "0");
+  const scrapMg = gramsToMilligrams(scrap || "0");
+  if (!source || usedMg === null || scrapMg === null || usedMg + scrapMg <= source.availableMg) return "";
+  return `Material used plus scrap exceeds the ${milligramsToGrams(source.availableMg)} g available.`;
+}
+
 export function costingSummary(used: string, scrap: string, rate: string, stone: string, labor: string, price: string, serviceType: string = "Custom") {
   const rules = serviceRules(serviceType);
   if (!rules.gold) { used = "0"; rate = "0"; }

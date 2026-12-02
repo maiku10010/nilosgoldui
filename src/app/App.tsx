@@ -13,13 +13,14 @@ import { Dashboard } from "./components/Dashboard";
 import * as ReorderSlider from "@radix-ui/react-slider";
 import { Button } from "./components/ui/button";
 import { Badge, sentenceCase } from "./components/ui/badge";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "./components/ui/select";
 import { PageHeader } from "./components/PageHeader";
 import { DateRangePicker } from "./components/DateRangePicker";
 import { DatePicker } from "./components/DatePicker";
 import { CurrencyInput } from "./components/CurrencyInput";
 import { salePaymentSummary } from "../moneyInput";
 import { paymentStatus, isSalesRecord, pickupLabel } from "../saleStatus";
-import { costingSummary, goldStockError, goldStockSources, jobMaterialSource, gramsToMilligrams, milligramsToGrams } from "../goldStock";
+import { costingSummary, goldStockError, goldStockSources, jobMaterialSource, gramsToMilligrams, milligramsToGrams, materialStockWarning } from "../goldStock";
 import { roundTwo } from "../rounding";
 import { BrowserRouter, Link, useLocation, useNavigate } from "react-router";
 import * as Tabs from "@radix-ui/react-tabs";
@@ -30,7 +31,7 @@ import {
   Search, Plus, X, Crown, TrendingDown, Download, Info,
   Package, BarChart3, DollarSign, Gem, Sun, Moon, PenSquare, Trash2,
   ArrowUpDown, ChevronUp, ChevronDown, LayoutDashboard, BriefcaseBusiness,
-  Receipt, ShieldCheck, ScrollText, PanelLeftClose, PanelLeftOpen, UserRound, LogOut, MessageSquare, Wallet,
+  Receipt, ShieldCheck, ScrollText, PanelLeftClose, PanelLeftOpen, UserRound, LogOut, MessageSquare, Phone, Wallet,
 } from "lucide-react";
 import {
   BarChart, Bar, XAxis, YAxis, CartesianGrid,
@@ -39,7 +40,7 @@ import {
 import { isValidEmail, isValidPHContact, normalizeContactInput } from "../validation";
 import { ContactInput } from "./components/ContactInput";
 import { inventoryStockKey, summarizeInventory, groupInventory, sortInventoryStock, sumGemstonePieces, estimateGoldValue } from "../inventorySummary";
-import { inquiryBucket, inquiryMatchesTab } from "../inquiryStatus";
+import { inquiryAgeDays, inquiryBucket, inquiryMatchesTab } from "../inquiryStatus";
 import { relativeTime } from "../relativeTime";
 import { approvalChanges, approvalFieldLabel, approvalValue } from "../approvalDiff";
 import { Sheet, SheetTrigger, SheetContent, SheetHeader, SheetTitle, SheetDescription } from "./components/ui/sheet";
@@ -100,6 +101,7 @@ const todayISO = () => {
   return [now.getFullYear(), String(now.getMonth() + 1).padStart(2, "0"), String(now.getDate()).padStart(2, "0")].join("-");
 };
 
+const formatContact = (value: string) => { const digits = value.replace(/\D/g, ""); return digits.length === 11 && digits.startsWith("09") ? `${digits.slice(0, 4)} ${digits.slice(4, 7)} ${digits.slice(7)}` : value || "—"; };
 const numeric = (value: unknown) => Number(value ?? 0);
 const apiDate = (value: unknown) => value ? String(value).slice(0, 10) : new Date().toISOString().slice(0, 10);
 const statusLabel = (value: unknown): string => {
@@ -131,6 +133,14 @@ const normalizeSale = (row: any): Sale => ({
   receiptSentAt: row.receiptSentAt ? String(row.receiptSentAt) : null,
   status: statusLabel(row.status) as SaleStatus,
 });
+function PaymentPill({ outstanding, status }: { outstanding: boolean; status: string }) {
+  return <Badge variant={outstanding ? "warning" : "success"}>{status}</Badge>;
+}
+
+function InquiryPaymentPill({ paid }: { paid: boolean }) {
+  return <PaymentPill outstanding={!paid} status={paid ? "Fully paid" : "Unpaid"} />;
+}
+
 const selectedStatus = (sale: Sale, jobCosts: JobCost[]) => sale.jobStatus ?? jobCosts.find(job => job.jobCostId === sale.jobCostId || job.invoiceId === sale.invoiceId)?.status ?? "Finished";
 const normalizeJobCost = (row: any): JobCost => {
   const sellingPrice = roundTwo(row.sellingPrice ?? row.sales?.price ?? row.sale?.price);
@@ -146,7 +156,7 @@ const normalizeJobCost = (row: any): JobCost => {
 };
 const isJobInventoryMovement = (entry: InvEntry) => Boolean(entry.jobCostId && ["GOLD", "SILVER", "SCRAP"].includes(entry.category));
 const normalizeInventory = (row: any): InvEntry => ({ id: row.referenceId, jobCostId: row.jobCostId ?? null, date: apiDate(row.updatedAt ?? row.date), referenceId: row.referenceId, itemName: row.itemName ?? row.referenceId, category: row.category ?? "GOLD", goldKarat: (row.sourceKarat ?? row.goldKarat) == null ? null : numeric(row.sourceKarat ?? row.goldKarat), quantityIn: numeric(row.quantityIn ?? row.goldIn), quantityOut: numeric(row.quantityOut ?? row.goldOut), quantityLoss: numeric(row.quantityLoss ?? row.scraps ?? row.scrap), balance: numeric(row.balance ?? row.totalGold), unit: row.unit ?? "grams", unitPrice: row.unitPrice == null ? null : numeric(row.unitPrice) });
-const normalizeInquiry = (row: any): Inquiry => ({ serviceType: getInquiryServiceType(row), inquiryId: String(row.inquiryId ?? ""), date: apiDate(row.inqDate ?? row.date), customerName: String(row.customerName ?? ""), contactInfo: normalizeContactInput(String(row.contactInfo ?? "")), email: String(row.email ?? ""), details: String(row.details ?? ""), category: String(row.category ?? ""), quotedPrice: numeric(row.quotedPrice), isFullyPaid: Boolean(row.isFullyPaid), status: statusLabel(row.status) as InqStatus });
+const normalizeInquiry = (row: any): Inquiry => ({ serviceType: getInquiryServiceType(row), inquiryId: String(row.inquiryId ?? ""), date: recordDay(row.inqDate ?? row.date), customerName: String(row.customerName ?? ""), contactInfo: normalizeContactInput(String(row.contactInfo ?? "")), email: String(row.email ?? ""), details: String(row.details ?? ""), category: String(row.category ?? ""), quotedPrice: numeric(row.quotedPrice), isFullyPaid: Boolean(row.isFullyPaid), status: statusLabel(row.status) as InqStatus });
 const normalizeExpense = (row: any): Expense => ({ expenseId: String(row.expenseId ?? ""), expDate: apiDate(row.expDate ?? row.date), category: String(row.category ?? ""), description: String(row.description ?? ""), amount: numeric(row.amount) });
 const asRows = (value: unknown): any[] => Array.isArray(value) ? value : [];
 const loadDashboardApprovals = async () => {
@@ -252,6 +262,7 @@ function Modal({ title, onClose, onSubmit, children, submitLabel = "Save entry",
         <form noValidate onSubmit={handleFormSubmit} onChangeCapture={handleFieldChange} className={`${stickyLayout ? "modal-form-pinned" : "p-6 space-y-4 overflow-y-auto overscroll-contain"} ${formClassName}`}>
           <FieldErrorsContext.Provider value={fieldErrors}>{stickyLayout ? <div className="modal-scroll-body">{children}</div> : children}</FieldErrorsContext.Provider>
           <div className={stickyLayout ? "modal-pinned-footer" : "flex gap-3 pt-2"}>
+            {stickyLayout && footerNote && <div className="costing-save-hint">{footerNote}</div>}
             <Button variant="secondary" type="button" onClick={onClose}
               className={stickyLayout ? "text-sm" : "flex-1 text-sm"}>
               Cancel
@@ -261,7 +272,7 @@ function Modal({ title, onClose, onSubmit, children, submitLabel = "Save entry",
               {isSubmitting ? "Saving…" : submitLabel}
             </Button>
           </div>
-          {footerNote && <div className="modal-footer-note">{footerNote}</div>}
+          {!stickyLayout && footerNote && <div className="modal-footer-note">{footerNote}</div>}
         </form>
       </div>
     </div>
@@ -313,15 +324,15 @@ const ic = [
   "focus:border-ring",
 ].join(" ");
 
-function SearchBar({ value, onChange, placeholder }: {
-  value: string; onChange: (v: string) => void; placeholder: string;
+function SearchBar({ value, onChange, placeholder, className = "w-64" }: {
+  value: string; onChange: (v: string) => void; placeholder: string; className?: string;
 }) {
   return (
     <div className="relative">
       <Search size={13} className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground pointer-events-none" />
       <input
-        value={value} onChange={e => onChange(e.target.value)} placeholder={placeholder}
-        className="pl-8 pr-3 py-2 rounded-lg text-sm focus:outline-none focus:ring-1 focus:ring-ring focus:border-ring w-64 bg-card border border-border text-foreground placeholder:text-muted-foreground"
+        value={value} onChange={e => onChange(e.target.value)} placeholder={placeholder} aria-label={placeholder}
+        className={`h-9 pl-8 pr-3 rounded-lg text-sm focus:outline-none focus:ring-1 focus:ring-ring focus:border-ring bg-card border border-border text-foreground placeholder:text-muted-foreground ${className}`}
       />
     </div>
   );
@@ -357,9 +368,9 @@ const tdc = [
 
 const tdr = tdc + " text-right tabular-nums";
 
-function TRow({ children, onClick }: { children: React.ReactNode; onClick?: () => void }) {
+function TRow({ children, onClick, instant = false }: { children: React.ReactNode; onClick?: () => void; instant?: boolean }) {
   return (
-    <tr onClick={e => { if (onClick && !(e.target as Element).closest("button, a, input, select, textarea, label")) onClick(); }} className={`hover:bg-muted/40 dark:hover:bg-muted/25 transition-colors ${onClick ? "cursor-pointer" : ""}`}>
+    <tr onClick={e => { if (onClick && !(e.target as Element).closest("button, a, input, select, textarea, label")) onClick(); }} className={`hover:bg-muted/40 dark:hover:bg-muted/25 ${instant ? "" : "transition-colors"} ${onClick ? "cursor-pointer" : ""}`}>
       {children}
     </tr>
   );
@@ -522,7 +533,6 @@ function DailySalesView({ sales, jobCosts, onUpdate, onDelete, onJobs, isAdmin }
   const selectedJob = selectedSale ? jobCosts.find(job => job.jobCostId === selectedSale.jobCostId || job.invoiceId === selectedSale.invoiceId) : undefined;
   const hasBalance = (balance: number) => roundTwo(balance) > 0;
   const balanceValue = (balance: number) => !hasBalance(balance) ? <span className="text-muted-foreground">—</span> : <span className="text-warning tabular-nums">{php(balance)}</span>;
-  const formatContact = (value: string) => { const digits = value.replace(/\D/g, ""); return digits.length === 11 && digits.startsWith("09") ? `${digits.slice(0, 4)} ${digits.slice(4, 7)} ${digits.slice(7)}` : value || "—"; };
   const downloadCsv = () => {
     const cell = (value: string | number) => { const raw = String(value); const safe = /^[=+@\-]/.test(raw) ? `'${raw}` : raw; return `"${safe.replaceAll('"', '""')}"`; };
     const rows = [["Date", "Invoice", "Client", "Contact", "Type", "Employee ID", "Total", "Collected", "Balance", "Status"], ...filtered.map(s => [s.date, s.invoiceId, s.clientName, s.contactNum, s.serviceType, s.staffId, s.price.toFixed(2), s.payment.toFixed(2), s.balance.toFixed(2), s.status])];
@@ -583,7 +593,7 @@ function DailySalesView({ sales, jobCosts, onUpdate, onDelete, onJobs, isAdmin }
         <td className={tdc + " h-11 !py-1"}>{fmtDate(s.date)}</td><td className={tdc + " h-11 !py-1 text-muted-foreground"}><Button variant="ghost" aria-label={`View invoice ${s.invoiceId}`} className="h-8 px-1 font-mono text-xs" onClick={event => { event.stopPropagation(); setSelectedSale(s); }}>{s.invoiceId}</Button></td><td className={tdc + " h-11 !py-1 font-medium"}>{s.clientName}</td><td className={tdc + " h-11 !py-1 text-muted-foreground"}>{formatContact(s.contactNum)}</td>
         <td className={tdc + " h-11 !py-1"}><Badge variant="neutral">{sentenceCase(s.serviceType)}</Badge></td><td className={tdc + " font-mono"}>{s.staffId || s.loyverseModifier || "—"}</td><td className={tdr + " h-11 !py-1"}>{php(s.price)}</td><td className={tdr + " h-11 !py-1"}>{php(s.payment)}</td><td className={tdr + " h-11 !py-1"}>{balanceValue(s.balance)}</td><td className={tdc + " h-11 !py-1"}><span className="relative inline-flex rounded-md focus-within:ring-2 focus-within:ring-ring"><Badge variant={["Finished", "Released"].includes(selectedStatus(s, jobCosts)) ? "success" : "warning"}>{pickupLabel(selectedStatus(s, jobCosts))}</Badge><select aria-label={`Job status for ${s.invoiceId}`} title="Change job status" className="absolute inset-0 h-full w-full cursor-pointer opacity-0 disabled:cursor-default" value={selectedStatus(s, jobCosts)} disabled={updatingStatus !== null || !s.jobCostId} onClick={event => event.stopPropagation()} onChange={event => changeJobStatus(s, event.target.value)}>
           <option value="In Progress">In progress</option><option value="Ready for Pickup">Ready for pickup</option><option value="Released">Taken / Released</option><option value="Finished">Finished</option>
-        </select></span></td><td className={tdc + " h-11 !py-1"}><Badge variant={hasBalance(s.balance) ? "warning" : "success"}>{paymentStatus(s.price, s.payment)}</Badge></td>
+        </select></span></td><td className={tdc + " h-11 !py-1"}><PaymentPill outstanding={hasBalance(s.balance)} status={paymentStatus(s.price, s.payment)} /></td>
         <td className={tdc + " h-11 !py-1"}><div className="table-row-actions"><Button variant="ghost" size="icon" aria-label="Edit sale" type="button" onClick={event => { event.stopPropagation(); setEditingId(s.invoiceId); setForm({ invoiceId: s.invoiceId, empId: s.staffId, date: s.date, clientName: s.clientName, contactNum: s.contactNum, email: s.email ?? "", serviceType: s.serviceType, price: String(s.price), payment: String(s.payment) }); setOpen(true); }} title="Edit"><PenSquare size={16} /></Button><Button variant="ghost" size="icon" className="row-action-delete" aria-label="Delete sale" type="button" onClick={event => { event.stopPropagation(); onDelete(s.id); }} title="Delete"><Trash2 size={16} /></Button></div></td>
       </TRow>)}{!visibleSales.length && <EmptyRow cols={12} />}</tbody>
     </table></div>
@@ -593,7 +603,7 @@ function DailySalesView({ sales, jobCosts, onUpdate, onDelete, onJobs, isAdmin }
         {selectedSale.loyverseModifier && <p className="text-sm">Loyverse modifier <span className="font-medium">{selectedSale.loyverseModifier}</span></p>}
         <p className="text-sm">Employee ID <span className="font-mono">{selectedSale.empId ?? selectedJob?.empId ?? "Unassigned"}</span></p>
         <section><h3 className="text-sm font-semibold">Client information</h3><dl className="mt-3 space-y-3 text-sm"><div><dt className="text-xs text-muted-foreground">Client</dt><dd>{selectedSale.clientName || "—"}</dd></div><div><dt className="text-xs text-muted-foreground">Contact</dt><dd>{formatContact(selectedSale.contactNum)}</dd></div><div><dt className="text-xs text-muted-foreground">Email</dt><dd className="break-all">{selectedSale.email || "—"}</dd></div></dl></section>
-        <section><h3 className="text-sm font-semibold">Invoice summary</h3><dl className="mt-3 space-y-3 text-sm"><div className="flex justify-between gap-3"><dt className="text-muted-foreground">Total</dt><dd className="tabular-nums">{php(selectedSale.price)}</dd></div><div className="flex justify-between gap-3"><dt className="text-muted-foreground">Collected</dt><dd className="tabular-nums">{php(selectedSale.payment)}</dd></div><div className="flex justify-between gap-3"><dt className="text-muted-foreground">Balance</dt><dd>{balanceValue(selectedSale.balance)}</dd></div><div className="flex justify-between gap-3"><dt className="text-muted-foreground">Job status</dt><dd><Badge variant={["Finished", "Released"].includes(selectedStatus(selectedSale, jobCosts)) ? "success" : "warning"}>{pickupLabel(selectedStatus(selectedSale, jobCosts))}</Badge></dd></div><div className="flex justify-between gap-3"><dt className="text-muted-foreground">Payment</dt><dd><Badge variant={hasBalance(selectedSale.balance) ? "warning" : "success"}>{paymentStatus(selectedSale.price, selectedSale.payment)}</Badge></dd></div></dl></section>
+        <section><h3 className="text-sm font-semibold">Invoice summary</h3><dl className="mt-3 space-y-3 text-sm"><div className="flex justify-between gap-3"><dt className="text-muted-foreground">Total</dt><dd className="tabular-nums">{php(selectedSale.price)}</dd></div><div className="flex justify-between gap-3"><dt className="text-muted-foreground">Collected</dt><dd className="tabular-nums">{php(selectedSale.payment)}</dd></div><div className="flex justify-between gap-3"><dt className="text-muted-foreground">Balance</dt><dd>{balanceValue(selectedSale.balance)}</dd></div><div className="flex justify-between gap-3"><dt className="text-muted-foreground">Job status</dt><dd><Badge variant={["Finished", "Released"].includes(selectedStatus(selectedSale, jobCosts)) ? "success" : "warning"}>{pickupLabel(selectedStatus(selectedSale, jobCosts))}</Badge></dd></div><div className="flex justify-between gap-3"><dt className="text-muted-foreground">Payment</dt><dd><PaymentPill outstanding={hasBalance(selectedSale.balance)} status={paymentStatus(selectedSale.price, selectedSale.payment)} /></dd></div></dl></section>
         <section><h3 className="text-sm font-semibold">Payment history</h3>{(selectedSale.payments?.length ? selectedSale.payments : selectedSale.payment > 0 ? [{ amount: selectedSale.payment, paidAt: selectedSale.date }] : []).length ? <ul className="mt-3 divide-y divide-border">{(selectedSale.payments?.length ? selectedSale.payments : selectedSale.payment > 0 ? [{ amount: selectedSale.payment, paidAt: selectedSale.date }] : []).map((payment, index) => <li key={`${payment.paidAt ?? "undated"}-${index}`} className="flex justify-between gap-3 py-3 text-sm"><span>{payment.paidAt ? fmtDate(payment.paidAt) : "Date unavailable"}</span><span className="font-medium tabular-nums">{php(payment.amount)}</span></li>)}</ul> : <p className="mt-3 text-sm text-muted-foreground">No payments recorded yet.</p>}</section>
         <section><div className="flex items-center justify-between gap-3"><h3 className="text-sm font-semibold">Linked job costing</h3>{selectedJob && <Button variant="ghost" onClick={onJobs}>Open jobs</Button>}</div>{selectedJob ? <dl className="mt-3 space-y-3 rounded-lg border border-border bg-muted/30 p-3 text-sm"><div><dt className="text-xs text-muted-foreground">Job ID</dt><dd className="font-mono">{selectedJob.jobCostId}</dd></div><div><dt className="text-xs text-muted-foreground">Item</dt><dd>{selectedJob.itemName || "—"}</dd></div><div className="flex justify-between gap-3"><dt className="text-muted-foreground">Job cost</dt><dd className="tabular-nums">{php(selectedJob.totalCost)}</dd></div><div className="flex justify-between gap-3"><dt className="text-muted-foreground">Profit</dt><dd className="tabular-nums">{php(selectedJob.profit)}</dd></div></dl> : <p className="mt-3 text-sm text-muted-foreground">No linked job costing record.</p>}</section>
       </div></>}
@@ -673,19 +683,15 @@ function JobCostingView({ isAdmin, jobCosts, inquiries, inventory, goldRate, sel
     });
     return () => controller.abort();
   }, [open]);
-  const selectInquiry = (inquiryId: string) => {
-    const inquiry = pendingInquiries.find(item => item.inquiryId === inquiryId);
-    setChangingServiceType(false); setStockServerError(""); setCostFormError("");
-    setForm(f => applyInquiryToCosting(f, inquiry));
-  };
   useEffect(() => {
     if (!selectedInquiryId) return;
     const inquiry = pendingInquiries.find(item => item.inquiryId === selectedInquiryId);
+    clearSelectedInquiry();
+    if (!inquiry) { notify("This inquiry is no longer available for costing."); return; }
     setEditingId(null);
     setChangingServiceType(false); setStockServerError(""); setCostFormError("");
     setForm(applyInquiryToCosting(blankForm(), inquiry));
     setOpen(true);
-    clearSelectedInquiry();
   }, [selectedInquiryId]);
 
   const resetForm = () => { setChangingServiceType(false); setStockServerError(""); setCostFormError(""); setForm(blankForm()); };
@@ -695,15 +701,37 @@ function JobCostingView({ isAdmin, jobCosts, inquiries, inventory, goldRate, sel
   const rules = SERVICE_RULES[form.serviceType];
   const goldSourceRequired = form.serviceType === "Custom";
   const existingJob = editingId ? jobCosts.find(job => job.jobCostId === editingId) : undefined;
+  const linkedInquiry = inquiries.find(inquiry => inquiry.inquiryId === form.inquiryId);
   const savedQuote = existingJob
     ? existingJob.hasInquiryQuote ? existingJob.quotedPrice : optionalCostValue(form.sellingPrice)
-    : inquiries.find(inquiry => inquiry.inquiryId === form.inquiryId)?.quotedPrice;
+    : linkedInquiry?.quotedPrice;
   const laborCostInput = quotedLaborCost(savedQuote);
   const historicalStaff = existingJob?.empId && !staff.some(person => person.empId === existingJob.empId);
   const validStaff = !!form.empId && (form.empId === existingJob?.empId || staff.some(person => person.empId === form.empId));
-  const stockError = rules.gold && (goldSourceRequired || !!form.goldSourceId) ? goldStockError(form.goldUsed, rules.scrap ? form.goldScrap : "0", selectedGoldSource, customerGold) : "";
+  const sourceInUse = goldSourceRequired || !!form.goldSourceId;
+  const scrapWeight = rules.scrap ? form.goldScrap : "";
+  const stockError = rules.gold ? goldStockError(form.goldUsed, scrapWeight, selectedGoldSource, customerGold || !sourceInUse) : "";
   const live = costingSummary(form.goldUsed, form.goldScrap, form.goldCostPerG, form.stoneCost, laborCostInput, form.sellingPrice, form.serviceType);
-  const liveMargin = live.margin;
+  const requiresMaterialRate = rules.gold && !!selectedGoldSource;
+  const missingSource = goldSourceRequired && !form.goldSourceId;
+  const missingWeight = rules.gold && sourceInUse && !form.goldUsed.trim();
+  const missingRate = requiresMaterialRate && !(Number(form.goldCostPerG) > 0);
+  const stockWarning = rules.gold && rules.scrap ? materialStockWarning(form.goldUsed, scrapWeight, selectedGoldSource) : "";
+  const sellingPrice = Number(form.sellingPrice);
+  const validSellingPrice = Number.isFinite(sellingPrice) && sellingPrice > 0;
+  const materialsEntered = !rules.gold || (!stockError && !missingRate && (
+    Boolean(form.goldUsed.trim() || scrapWeight.trim() || (rules.stone && form.stoneCost.trim()))
+  ));
+  const liveMargin = materialsEntered && validSellingPrice ? live.margin : null;
+  const weightError = stockError && !missingSource && (form.goldSourceId || form.goldUsed.trim() || scrapWeight.trim()) ? stockError : "";
+  const saveHint = missingSource && missingWeight ? "Select a material source and enter grams used."
+    : missingSource ? "Select a material source."
+    : missingWeight ? "Enter grams used."
+    : stockServerError || stockError ? "Resolve the material stock error to save."
+    : missingRate ? "Enter a material cost per gram greater than zero."
+    : !validStaff ? staffLoading ? "Loading staff…" : "Select assigned staff."
+    : !validSellingPrice ? "Enter a selling price greater than zero."
+    : "";
   const updateGold = (changes: Partial<typeof form>) => { setStockServerError(""); setCostFormError(""); setForm(current => ({ ...current, ...changes })); };
   const editJob = (j: JobCost) => {
     setStockServerError(""); setCostFormError("");
@@ -716,7 +744,7 @@ function JobCostingView({ isAdmin, jobCosts, inquiries, inventory, goldRate, sel
 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (submittingRef.current || !validStaff || stockError || stockServerError) return;
+    if (submittingRef.current || saveHint) return;
     submittingRef.current = true;
     setIsSubmitting(true);
     const goldUsed = form.goldUsed || "0";
@@ -738,7 +766,7 @@ function JobCostingView({ isAdmin, jobCosts, inquiries, inventory, goldRate, sel
         ? { invoiceId: form.invoiceId, clientName: titleCase(form.clientName), itemName: titleCase(form.itemName), deadline: form.deadline || undefined, empId: form.empId, ...(rules.gold ? { goldSourceId: form.goldSourceId, goldUsed, goldCostPerG } : {}), ...(rules.scrap ? { goldScrap } : {}), ...(form.serviceType === "Custom" ? { commissionGoldRate: form.commissionGoldRate || null } : {}), ...(rules.stone ? { stoneCost } : {}), sellingPrice }
         : { inquiryId: form.inquiryId, clientName: titleCase(form.clientName), itemName: titleCase(form.itemName), deadline: form.deadline || undefined, contactNum: form.contactNum, empId: form.empId, serviceType: form.serviceType, ...(rules.gold ? { goldSourceId: form.goldSourceId, goldUsed, goldCostPerG } : {}), ...(rules.scrap ? { goldScrap } : {}), ...(form.serviceType === "Custom" ? { commissionGoldRate: form.commissionGoldRate || null } : {}), ...(rules.stone ? { stoneCost } : {}), sellingPrice };
       const payload = stripDisallowedFields(form.serviceType, applicablePayload);
-      if (!editingId && !form.inquiryId) throw new Error("Choose a pending inquiry before creating job costing.");
+      if (!editingId && !form.inquiryId) throw new Error("Choose an inquiry before creating job costing.");
       const response = await apiFetch(`${BASE_URL}/job-cost${editingId ? `/${encodeURIComponent(editingId)}` : ""}`, { method: editingId ? "PUT" : "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload) });
       const data = await response.json();
       if (response.status === 202) { notify(data.message); closeModal(); return; }
@@ -759,68 +787,102 @@ function JobCostingView({ isAdmin, jobCosts, inquiries, inventory, goldRate, sel
   };
   return (
     <div className="space-y-4">
-      <PageHeader title="Jobs" description="Manage job costs and workshop progress." action={<AddBtn onClick={() => { resetForm(); setEditingId(null); setOpen(true); }} label="Cost a pending inquiry" />} />
+      <PageHeader title="Jobs" description="Manage job costs and workshop progress." action={<Button variant="primary" asChild><Link to="?view=inquiries"><Plus size={13} />Cost an inquiry</Link></Button>} />
       <JobsTable jobs={jobCosts} onEdit={editJob} onDelete={onDelete} onApprove={onApprove} canApprove={job => isAdmin || !job.invoiceId.startsWith("LV-")} onReady={onReady} onFinish={finishJob} />
 
       {finishTarget && <FinishSaleModal key={finishTarget.jobCostId} job={finishTarget} inventory={inventory} onClose={() => setFinishTarget(null)} onFinish={materials => onFinish(finishTarget, materials)} />}
-      {open && <Modal title={editingId ? "Edit job costing" : "Cost a pending inquiry"} onClose={closeModal} onSubmit={submit} submitLabel={editingId ? "Save changes" : "Save costing"} isSubmitting={isSubmitting} submitDisabled={!validStaff || (rules.gold && (goldSourceRequired || !!form.goldSourceId) && !form.goldUsed.trim()) || !!stockError || !!stockServerError} stickyLayout className="job-costing-modal max-w-6xl" formClassName="job-costing-form">
-        {costFormError && <p className="cost-form-error" role="alert">{costFormError}</p>}
+      {open && <Modal title={editingId ? "Edit job costing" : "Create job costing"} onClose={closeModal} onSubmit={submit} submitLabel={editingId ? "Save changes" : "Save costing"} isSubmitting={isSubmitting} submitDisabled={!!saveHint} footerNote={saveHint && !isSubmitting ? <span role="status">{saveHint}</span> : undefined} stickyLayout className="job-costing-modal max-w-6xl" formClassName="job-costing-form">
         <div className="job-costing-layout">
           <div className="job-costing-fields">
-            <section className="job-costing-group"><div className="job-costing-group-heading"><h2>Client &amp; service</h2><p>Choose the inquiry and add workshop details.</p></div><div className="job-costing-field-grid">
-              {!editingId && <FF label="Pending inquiry"><select className={ic} value={form.inquiryId} onChange={e => selectInquiry(e.target.value)} required><option value="">Select an inquiry</option>{pendingInquiries.map(i => <option key={i.inquiryId} value={i.inquiryId}>{i.customerName} · {i.category} · {i.inquiryId}</option>)}</select></FF>}
-              {editingId && <FF label="Reference"><input className={`${ic} read-only-field`} value={form.invoiceId} readOnly /></FF>}
-              <FF label="Client name"><input className={`${ic} read-only-field`} value={form.clientName} readOnly placeholder="Select a pending inquiry" required /></FF>
-              <FF label="Service type">
-                {!editingId && changingServiceType ? <>
-                  <select aria-label="Service type" className={ic} value={form.serviceType} onChange={e => { setStockServerError(""); setCostFormError(""); const serviceType = e.target.value as ServiceType; setForm(f => changeCostingService(f, serviceType)); }}>{(Object.keys(SERVICE_RULES) as ServiceType[]).map(t => <option key={t}>{t}</option>)}</select>
-                  <p className="mt-1 text-xs text-muted-foreground">Changing the service type updates which cost fields apply.</p>
-                </> : <div className="flex min-h-9 items-center gap-2">
-                  <Badge variant="neutral">{form.inquiryId || editingId ? form.serviceType : "Select an inquiry"}</Badge>
-                  {!editingId && form.inquiryId && <Button variant="link" className="h-auto px-0 py-0 text-xs" onClick={() => setChangingServiceType(true)} disabled={isSubmitting} aria-label="Change service type">Change</Button>}
-                </div>}
-              </FF>
-              <FF label="Staff ID" helper={staffError || undefined}>
-                <select aria-label="Staff ID" className={ic} value={form.empId} onChange={e => setForm(f => ({ ...f, empId: e.target.value }))} required>
-                  <option value="" disabled>{staffLoading ? "Loading staff…" : "Choose staff or admin"}</option>
-                  {historicalStaff && <option value={existingJob.empId}>{existingJob.staffName || existingJob.empId} ({existingJob.staffName ? existingJob.empId + " · " : ""}current assignment)</option>}
-                  {staff.map(person => <option key={person.empId} value={person.empId}>{person.empName} ({person.empRole} · {person.empId})</option>)}
-                </select>
-              </FF>
-              <FF label="Item name (optional)"><input className={ic} value={form.itemName} onChange={e => setForm(f => ({ ...f, itemName: e.target.value }))} autoCapitalize="words" onBlur={e => { const value = titleCase(e.currentTarget.value); setForm(f => ({ ...f, itemName: value })); }} placeholder="e.g. Gold ring" maxLength={120} /></FF>
-              <FF label="Delivery date / deadline (optional)"><DatePicker min={todayISO()} label="Delivery date" value={form.deadline} onChange={deadline => setForm(f => ({ ...f, deadline }))} disabled={isSubmitting} /></FF>
-            </div></section>
-            <section className="job-costing-group"><div className="job-costing-group-heading"><h2>Materials</h2><p>Enter material use and workshop costs.</p></div><div className="job-costing-field-grid">
-              {rules.gold && <div className="col-span-2"><FF label={goldSourceRequired ? "Material source" : "Material source (optional)"} helper={goldSourceRequired ? "Required for Custom jobs." : "Leave blank when no inventory gold or silver is used."}><select aria-label="Material source" className={ic} value={form.goldSourceId} onChange={e => updateGold({ goldSourceId: e.target.value, ...(e.target.value === "CUSTOMER_GOLD" ? { goldCostPerG: "0" } : {}) })} required={goldSourceRequired}><option value="">{goldSourceRequired ? "Select a material source" : "No material source"}</option><option value="CUSTOMER_GOLD">Customer gold</option>{goldSources.map(source => <option key={source.referenceId} value={source.referenceId}>{source.itemName} · {milligramsToGrams(source.availableMg)} g available</option>)}</select>{goldSourceRequired && !goldSources.length && <p className="mt-1 text-xs text-warning">Choose Customer gold or add silver stock or gold stock with a recorded karat.</p>}</FF></div>}
-              {rules.gold && <FF label="Material used (g)">
-                <input aria-label="Material used in grams" aria-invalid={!!stockServerError || (!!form.goldUsed && !!stockError)} aria-describedby={stockServerError || stockError ? "cost-gold-available cost-gold-error" : "cost-gold-available"} type="text" inputMode="decimal" className={ic} value={form.goldUsed} onChange={e => updateGold({ goldUsed: e.target.value })} required={goldSourceRequired || !!form.goldSourceId} />
-                <p id="cost-gold-available" className="mt-1 text-xs text-muted-foreground">{customerGold ? "Customer-supplied gold; shop stock is not deducted." : selectedGoldSource ? `Available: ${milligramsToGrams(selectedGoldSource.availableMg)} g` : "Select a material source to see available stock."}</p>
-                {(stockServerError || (form.goldSourceId && stockError)) && <p id="cost-gold-error" className="field-error" role="alert">{stockServerError || stockError}</p>}
-              </FF>}
-              {rules.scrap && <FF label="Material scrap (g, optional)" helper={customerGold ? "Customer scrap stays outside shop inventory." : form.goldSourceId ? "Recovered into a separate scrap inventory pool." : "A material source is needed to recover scrap into inventory."}><input aria-label="Material scrap in grams" type="text" inputMode="decimal" className={ic} value={form.goldScrap} onChange={e => updateGold({ goldScrap: e.target.value })} /></FF>}
-              {rules.gold && <FF label={!form.goldSourceId || customerGold ? "Material price per g (optional)" : "Material price per g"} helper={selectedGoldSource?.category === "SILVER" ? "Enter the silver cost per gram." : goldRate === null ? "Today's 24K: rate unavailable" : `Today's 24K: ₱${goldRate.toLocaleString("en-PH", { maximumFractionDigits: 0 })}/g`}><CurrencyInput aria-label="Material price per gram" className={ic} value={form.goldCostPerG} onChange={goldCostPerG => setForm(f => ({ ...f, goldCostPerG }))} required={!customerGold && !!form.goldSourceId} /></FF>}
-              {form.serviceType === "Custom" && <FF label="Gold market price per gram" helper="Used for commission on the remaining gold.">
-                <CurrencyInput aria-label="Gold market price per gram" className={ic} value={form.commissionGoldRate} onChange={commissionGoldRate => updateGold({ commissionGoldRate })} />
-                {goldRate != null && <Button type="button" variant="ghost" onClick={() => updateGold({ commissionGoldRate: goldRate.toFixed(2) })}>Use today’s 24K rate</Button>}
-              </FF>}
-              {rules.stone && <FF label="Stone cost (optional)"><CurrencyInput aria-label="Stone cost (optional)" className={ic} value={form.stoneCost} onChange={stoneCost => setForm(f => ({ ...f, stoneCost }))} /></FF>}
-              {rules.labor && <FF label="Labor cost (automatic)" helper={existingJob && !existingJob.hasInquiryQuote ? "30% of the invoice price." : "30% of the saved quoted price."}>
-                <CurrencyInput aria-label="Labor cost" className={`${ic} read-only-field`} value={laborCostInput} onChange={() => {}} readOnly placeholder="Select an inquiry" />
-              </FF>}
-            </div>{!rules.gold && !rules.scrap && !rules.stone && <p className="mt-3 text-xs text-muted-foreground">Cleaning doesn't use gold or stones.</p>}</section>
-            <section className="job-costing-group"><div className="job-costing-group-heading"><h2>Pricing</h2><p>Set the quoted selling price for this job.</p></div><div className="job-costing-field-grid">
-              <FF label="Selling price"><CurrencyInput aria-label="Selling price" className={ic} value={form.sellingPrice} onChange={sellingPrice => setForm(f => ({ ...f, sellingPrice }))} required /></FF>
-            </div><p className="mt-3 text-xs text-muted-foreground">Invoice number and job costing ID are assigned automatically.</p></section>
+            {costFormError && <p className="cost-form-error" role="alert">{costFormError}</p>}
+            <section className="costing-inquiry-summary" aria-label={editingId ? "Job details" : "Selected inquiry"}>
+              <div><p className="section-label">Client</p><p className="font-medium">{form.clientName || "—"}</p></div>
+              <div><p className="section-label">Type</p><p><Badge variant="neutral">{editingId ? form.serviceType : linkedInquiry?.serviceType ?? (linkedInquiry?.category || form.serviceType)}</Badge></p></div>
+              <div><p className="section-label">{editingId && !existingJob?.hasInquiryQuote ? "Invoice price" : "Quoted price"}</p><p className="font-medium tabular-nums">{savedQuote == null ? "—" : php(savedQuote)}</p></div>
+              {editingId && <div><p className="section-label">Reference</p><p className="font-medium">{form.invoiceId}</p></div>}
+            </section>
+            <section className="job-costing-group">
+              <h2 className="job-costing-group-heading">Workshop details</h2>
+              <div className="job-costing-field-grid">
+                {!editingId && <FF label="Job type">{changingServiceType
+                  ? <Select value={form.serviceType} onValueChange={value => { setStockServerError(""); setCostFormError(""); setForm(f => changeCostingService(f, value as ServiceType)); }}>
+                      <SelectTrigger aria-label="Job type" className="inquiry-select"><SelectValue /></SelectTrigger>
+                      <SelectContent className="inquiry-select-menu costing-select-menu">{Object.keys(SERVICE_RULES).map(type => <SelectItem value={type} key={type}>{type}</SelectItem>)}</SelectContent>
+                    </Select>
+                  : <div className="flex min-h-9 items-center gap-2">
+                      <Badge variant="neutral">{form.serviceType}</Badge>
+                      <Button variant="link" className="h-auto px-0 py-0 text-xs" onClick={() => setChangingServiceType(true)} disabled={isSubmitting} aria-label="Change job type">Change</Button>
+                    </div>}
+                </FF>}
+                <FF label="Assigned staff" helper={staffError || undefined}>
+                  <Select value={form.empId} onValueChange={empId => setForm(f => ({ ...f, empId }))} required disabled={staffLoading}>
+                    <SelectTrigger aria-label="Assigned staff" className="inquiry-select"><SelectValue placeholder={staffLoading ? "Loading staff…" : "Select staff"} /></SelectTrigger>
+                    <SelectContent className="inquiry-select-menu costing-select-menu">
+                      {historicalStaff && existingJob?.empId && <SelectItem value={existingJob.empId}>{existingJob.staffName || existingJob.empId} (current assignment)</SelectItem>}
+                      {staff.map(person => <SelectItem key={person.empId} value={person.empId}>{person.empName} · {person.empRole}</SelectItem>)}
+                    </SelectContent>
+                  </Select>
+                </FF>
+                <FF label="Item name (optional)"><input className={ic} value={form.itemName} onChange={e => setForm(f => ({ ...f, itemName: e.target.value }))} autoCapitalize="words" onBlur={e => { const value = titleCase(e.currentTarget.value); setForm(f => ({ ...f, itemName: value })); }} placeholder="e.g. Gold ring" maxLength={120} /></FF>
+                <FF label="Delivery date (optional)"><DatePicker min={todayISO()} label="Delivery date" value={form.deadline} onChange={deadline => setForm(f => ({ ...f, deadline }))} disabled={isSubmitting} /></FF>
+              </div>
+            </section>
+            {rules.gold && <section className="job-costing-group">
+              <h2 className="job-costing-group-heading">Materials</h2>
+              <div className="job-costing-field-grid">
+                <div className="col-span-2">
+                  <FF label={goldSourceRequired ? "Material source" : "Material source (optional)"}>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <Select value={form.goldSourceId || (goldSourceRequired ? "" : "none")} onValueChange={value => updateGold({ goldSourceId: value === "none" ? "" : value, ...(value === "CUSTOMER_GOLD" ? { goldCostPerG: "0" } : {}) })} required={goldSourceRequired}>
+                        <SelectTrigger aria-label="Material source" className="inquiry-select min-w-0 flex-1" aria-describedby={selectedGoldSource ? "cost-gold-available" : undefined}><SelectValue placeholder="Select a material source" /></SelectTrigger>
+                        <SelectContent className="inquiry-select-menu costing-select-menu">
+                          {!goldSourceRequired && <SelectItem value="none">No material source</SelectItem>}
+                          <SelectItem value="CUSTOMER_GOLD">Customer gold</SelectItem>
+                          {goldSources.map(source => <SelectItem key={source.referenceId} value={source.referenceId}>{source.itemName}</SelectItem>)}
+                        </SelectContent>
+                      </Select>
+                      {selectedGoldSource && <Badge id="cost-gold-available" variant="neutral">Available · {milligramsToGrams(selectedGoldSource.availableMg)} g</Badge>}
+                    </div>
+                  </FF>
+                </div>
+                <FF label={sourceInUse ? "Material used (g)" : "Material used (g, optional)"}>
+                  <input aria-label="Material used in grams" aria-invalid={!!(stockServerError || weightError)} aria-describedby={stockServerError || weightError ? "cost-gold-error" : stockWarning ? "cost-gold-warning" : undefined} type="text" inputMode="decimal" className={ic} value={form.goldUsed} onChange={e => updateGold({ goldUsed: e.target.value })} required={sourceInUse} />
+                  {(stockServerError || weightError) && <p id="cost-gold-error" className="field-error" role="alert">{stockServerError || weightError}</p>}
+                </FF>
+                {rules.scrap && <FF label="Material scrap (g, optional)"><input aria-label="Material scrap in grams" aria-describedby={stockWarning ? "cost-gold-warning" : undefined} type="text" inputMode="decimal" className={ic} value={form.goldScrap} onChange={e => updateGold({ goldScrap: e.target.value })} /></FF>}
+                {stockWarning && <p id="cost-gold-warning" className="cost-margin-warning col-span-2 m-0" role="status">{stockWarning}</p>}
+                <FF label={requiresMaterialRate ? "Material cost per gram" : "Material cost per gram (optional)"} helper={form.serviceType === "Custom" ? "Used to calculate the cost of material and scrap." : undefined}><CurrencyInput className={ic} value={form.goldCostPerG} onChange={goldCostPerG => updateGold({ goldCostPerG })} required={requiresMaterialRate} /></FF>
+                {form.serviceType === "Custom" && <FF label="Gold rate for commission (optional)" helper="Used to calculate commission on remaining gold.">
+                  <CurrencyInput className={ic} value={form.commissionGoldRate} onChange={commissionGoldRate => updateGold({ commissionGoldRate })} />
+                  {goldRate != null && <Button variant="secondary" size="sm" className="mt-2 text-xs" onClick={() => updateGold({ commissionGoldRate: goldRate.toFixed(2) })}>Use today’s 24K rate</Button>}
+                </FF>}
+                {rules.stone && <FF label="Stone cost (optional)"><CurrencyInput className={ic} value={form.stoneCost} onChange={stoneCost => setForm(f => ({ ...f, stoneCost }))} /></FF>}
+              </div>
+            </section>}
+            <section className="job-costing-group">
+              <h2 className="job-costing-group-heading">Pricing</h2>
+              <div className="job-costing-field-grid">
+                <FF label="Selling price"><CurrencyInput className={ic} value={form.sellingPrice} onChange={sellingPrice => setForm(f => ({ ...f, sellingPrice }))} required /></FF>
+                {rules.labor && <FF label="Labor cost" helper={editingId && !existingJob?.hasInquiryQuote ? "30% of invoice price" : "30% of quoted price"}>
+                  <p className="pt-1 text-sm font-medium tabular-nums">{laborCostInput ? php(Number(laborCostInput)) : "—"}</p>
+                </FF>}
+              </div>
+            </section>
           </div>
-          <aside className="job-costing-summary" aria-live="polite" aria-label="Live job costing summary"><p className="section-label">Live summary</p><h2>Job estimate</h2><dl>
-            {rules.gold && <div><dt>{selectedGoldSource?.category === "SILVER" ? "Silver" : "Gold"} <small>{milligramsToGrams(gramsToMilligrams(form.goldUsed || "0") ?? 0)} g × {php(Number(form.goldCostPerG) || 0)}</small></dt><dd>{php(live.gold)}</dd></div>}
-            {rules.scrap && <div><dt>Scrap <small>{milligramsToGrams(gramsToMilligrams(form.goldScrap || "0") ?? 0)} g</small></dt><dd>{php(live.scrap)}</dd></div>}
-            {rules.stone && <div><dt>Stone</dt><dd>{php(Number(form.stoneCost) || 0)}</dd></div>}
-            {rules.labor && <div><dt>Labor <small>30%</small></dt><dd>{php(Number(laborCostInput) || 0)}</dd></div>}
-            <div className="cost-summary-total"><dt>Total cost</dt><dd>{php(live.total)}</dd></div>
-            <div><dt>Profit</dt><dd className={live.profit < 0 ? "text-danger" : "text-success"}>{php(live.profit)}</dd></div>
-            <div><dt>Margin</dt><dd>{liveMargin === null ? <span className="text-muted-foreground">—</span> : <Badge variant={marginVariant(liveMargin)}>{pct(liveMargin)}</Badge>}</dd></div>
-          </dl>{liveMargin !== null && liveMargin < 30 && <p className="cost-margin-warning" role="status">Margin is below 30%. Review your selling price.</p>}<p className="job-costing-summary-note">Updates as you enter materials, costs, and selling price.</p></aside>
+          <aside className="job-costing-summary" aria-live="polite" aria-label="Live summary">
+            <h2>Live summary</h2>
+            <dl>
+              <div className="cost-summary-price"><dt>Selling price</dt><dd>{validSellingPrice ? php(sellingPrice) : "—"}</dd></div>
+              {rules.gold && <div className="cost-summary-detail"><dt>{selectedGoldSource?.category === "SILVER" ? "Silver" : "Gold"}</dt><dd>{form.goldUsed.trim() && !missingRate && !stockError ? php(live.gold) : "—"}</dd></div>}
+              {rules.scrap && <div className="cost-summary-detail"><dt>Scrap</dt><dd>{form.goldScrap.trim() && !missingRate && !stockError ? php(live.scrap) : "—"}</dd></div>}
+              {rules.stone && <div className="cost-summary-detail"><dt>Stone</dt><dd>{form.stoneCost.trim() ? php(Number(form.stoneCost)) : "—"}</dd></div>}
+              {rules.labor && <div className="cost-summary-detail"><dt>Labor</dt><dd>{laborCostInput ? php(Number(laborCostInput)) : "—"}</dd></div>}
+              <div className="cost-summary-total"><dt>Total cost</dt><dd>{materialsEntered ? php(live.total) : "—"}</dd></div>
+              <div><dt>Profit</dt><dd className={liveMargin === null ? "text-muted-foreground" : live.profit < 0 ? "text-danger" : "text-success"}>{liveMargin === null ? "—" : php(live.profit)}</dd></div>
+              <div><dt>Margin</dt><dd>{liveMargin === null ? <span className="text-muted-foreground">—</span> : <Badge variant={marginVariant(liveMargin)}>{pct(liveMargin)}</Badge>}</dd></div>
+            </dl>
+            {liveMargin !== null && liveMargin < 30 && <p className="cost-margin-warning" role="status">Margin is below 30%. Review your selling price.</p>}
+          </aside>
         </div>
       </Modal>}
     </div>
@@ -1024,7 +1086,7 @@ type InquiryClient = { clientId: string; clientName: string; contactNum: string 
 
 function InquiriesView({ inquiries, onAdd, onUpdate, onDelete, onStartCosting }: { inquiries: Inquiry[]; onAdd: (i: Inquiry) => void; onUpdate: (i: Inquiry) => void; onDelete: (id: string) => void; onStartCosting: (id: string) => void }) {
   const [q, setQ] = useState("");
-  const [sort, setSort] = useState<SortSpec>({ key: "date", direction: -1 });
+  const [sort, setSort] = useState<SortSpec>({ key: "quoteAge", direction: 1 });
   const [activeStatus, setActiveStatus] = useViewParam<string>("inquiryStatus", "All", value => ["All", "Pending", "Quoted", "Converted to job", "Closed"].includes(value));
   const [paymentFilter, setPaymentFilter] = useState("all");
   const [selectedInquiry, setSelectedInquiry] = useState<Inquiry | null>(null);
@@ -1088,8 +1150,8 @@ function InquiriesView({ inquiries, onAdd, onUpdate, onDelete, onStartCosting }:
   const tabs = ["All", "Pending", "Quoted", "Converted to job", "Closed"];
   const counts = Object.fromEntries(tabs.map(tab => [tab, inquiries.filter(inquiry => statusForTab(inquiry, tab)).length]));
   const filtered = sortRecords(useMemo(() => inquiries.filter(i =>
-    statusForTab(i, activeStatus) && (paymentFilter === "all" || i.isFullyPaid === (paymentFilter === "paid")) && [i.customerName, i.category, i.details, i.email, i.inquiryId].some(v => v.toLowerCase().includes(q.toLowerCase()))
-  ), [inquiries, q, activeStatus, paymentFilter]), sort).sort((a, b) => sort.key === "date" ? recordDay(a.date).localeCompare(recordDay(b.date)) * sort.direction : recordDay(b.date).localeCompare(recordDay(a.date)));
+    statusForTab(i, activeStatus) && (paymentFilter === "all" || i.isFullyPaid === (paymentFilter === "paid")) && [i.customerName, i.category, i.contactInfo, i.details, i.email, i.inquiryId].some(v => v.toLowerCase().includes(q.trim().toLowerCase()))
+  ), [inquiries, q, activeStatus, paymentFilter]), sort).sort((a, b) => b.date.localeCompare(a.date) * (sort.key === "quoteAge" ? sort.direction : 1));
 
   const resetForm = () => setForm({ customerName: "", contactInfo: "", email: "", details: "", category: "", quotedPrice: "", isFullyPaid: false, status: "Pending" });
   const closeModal = () => {
@@ -1140,14 +1202,38 @@ function InquiriesView({ inquiries, onAdd, onUpdate, onDelete, onStartCosting }:
 
   const currentPage = resultPage(page, filtered.length);
   const visibleInquiries = filtered.slice((currentPage - 1) * reviewPageSize, currentPage * reviewPageSize);
+  const dayCounts = new Map<string, number>();
+  for (const inquiry of filtered) dayCounts.set(inquiry.date, (dayCounts.get(inquiry.date) ?? 0) + 1);
+  const groups = new Map<string, Inquiry[]>();
+  for (const inquiry of visibleInquiries) {
+    const day = groups.get(inquiry.date);
+    if (day) day.push(inquiry);
+    else groups.set(inquiry.date, [inquiry]);
+  }
+  const showStatus = activeStatus === "All";
+  const today = recordDay(new Date().toISOString());
   return <div className="space-y-4">
     <PageHeader title="Inquiries" description="Manage customer requests and prepare new jobs." action={<AddBtn onClick={() => { resetForm(); setEditingId(null); setOpen(true); }} label="Add inquiry" />} />
     <Tabs.Root value={activeStatus} onValueChange={value => { setActiveStatus(value); setPage(1); }} className="space-y-4">
-    <div className="flex flex-wrap items-center justify-between gap-3">
-      <Tabs.List aria-label="Inquiry status" className="flex flex-wrap gap-2">
-        {tabs.map(tab => <Tabs.Trigger key={tab} value={tab} asChild><Button variant={activeStatus === tab ? "secondary" : "ghost"} className="gap-2 text-sm">{tab}<span className="text-xs tabular-nums text-muted-foreground">{counts[tab]}</span></Button></Tabs.Trigger>)}
+    <div className="inquiry-toolbar">
+      <Tabs.List aria-label="Inquiry status" className="flex flex-wrap gap-1">
+        {tabs.map(tab => <Tabs.Trigger key={tab} value={tab} asChild>
+          <Button variant={activeStatus === tab ? "secondary" : "ghost"} className="px-2.5 transition-none" data-empty={!counts[tab] || undefined}>
+            {tab}<span className="rounded bg-muted px-1.5 text-xs tabular-nums">{counts[tab]}</span>
+          </Button>
+        </Tabs.Trigger>)}
       </Tabs.List>
-      <div className="flex flex-wrap items-center gap-3"><select aria-label="Filter inquiries by payment" className={ic + " w-auto"} value={paymentFilter} onChange={event => { setPaymentFilter(event.target.value); setPage(1); }}><option value="all">All payments</option><option value="paid">Paid</option><option value="unpaid">Unpaid</option></select><SearchBar value={q} onChange={value => { setQ(value); setPage(1); }} placeholder="Search client, service type…" /></div>
+      <div className="inquiry-filters">
+        <SearchBar value={q} onChange={value => { setQ(value); setPage(1); }} placeholder="Search inquiries…" className="w-full min-w-0" />
+        <Select value={paymentFilter} onValueChange={value => { setPaymentFilter(value); setPage(1); }}>
+          <SelectTrigger aria-label="Filter inquiries by payment" className="inquiry-select"><SelectValue /></SelectTrigger>
+          <SelectContent className="inquiry-select-menu">
+            <SelectItem value="all">All payments</SelectItem>
+            <SelectItem value="paid">Paid</SelectItem>
+            <SelectItem value="unpaid">Unpaid</SelectItem>
+          </SelectContent>
+        </Select>
+      </div>
     </div>
     <Tabs.Content value={activeStatus} className="space-y-4">
     {inquiries.length === 0 ? <div className="flex min-h-72 flex-col items-center justify-center rounded-xl border border-dashed border-border bg-card px-6 py-10 text-center">
@@ -1156,26 +1242,42 @@ function InquiriesView({ inquiries, onAdd, onUpdate, onDelete, onStartCosting }:
       <p className="mt-2 max-w-sm text-sm text-muted-foreground">Customer requests will appear here so you can review and prepare jobs.</p>
       <Button variant="primary" className="mt-5" onClick={() => { resetForm(); setEditingId(null); setOpen(true); }}>Add Inquiry</Button>
     </div> : !filtered.length ? <div className="rounded-xl border border-border bg-card px-6 py-12 text-center text-sm text-muted-foreground">No inquiries match these filters.</div> : <div className="overflow-x-auto rounded-xl border border-border">
-      <table className="w-full table-fixed text-xs font-sans">
+      <table className="inquiry-table w-full min-w-[760px] text-xs font-sans">
         <thead><tr>
-          <SortableHeader label="Date" sortKey="date" sort={sort} onSort={toggleSort} />
           <SortableHeader label="Client" sortKey="customerName" sort={sort} onSort={toggleSort} />
-          <SortableHeader label="Category" sortKey="category" sort={sort} onSort={toggleSort} />
-          <SortableHeader label="Quoted price" sortKey="quotedPrice" sort={sort} onSort={toggleSort} />
-          <SortableHeader label="Paid" sortKey="isFullyPaid" sort={sort} onSort={toggleSort} /><SortableHeader label="Status" sortKey="status" sort={sort} onSort={toggleSort} /><th className={thc + " w-56 text-right"}>Actions</th>
+          <SortableHeader label="Type" sortKey="category" sort={sort} onSort={toggleSort} />
+          <th scope="col" className={thc}>Contact</th>
+          <SortableHeader label="Quote age" sortKey="quoteAge" sort={sort} onSort={toggleSort} />
+          <SortableHeader label="Quoted price" sortKey="quotedPrice" sort={sort} onSort={toggleSort} align="right" />
+          <SortableHeader label="Payment" sortKey="isFullyPaid" sort={sort} onSort={toggleSort} />
+          {showStatus && <SortableHeader label="Status" sortKey="status" sort={sort} onSort={toggleSort} />}
+          <th scope="col" className={thc + " w-48 text-right"}>Actions</th>
         </tr></thead>
-        <tbody>{visibleInquiries.map((i, index) => <Fragment key={i.inquiryId}>{(index === 0 || recordDay(visibleInquiries[index - 1].date) !== recordDay(i.date)) && <tr className="record-day"><th colSpan={7} scope="rowgroup">{recordDayLabel(recordDay(i.date))}</th></tr>}<TRow onClick={() => setSelectedInquiry(i)}>
-          <td className={tdc}>{fmtDate(i.date)}</td>
-          <td className={tdc + " font-medium"}><button type="button" className="block max-w-full truncate rounded-sm text-left focus-visible:outline-2 focus-visible:outline-ring" title={i.customerName} onClick={event => { event.stopPropagation(); setSelectedInquiry(i); }}>{i.customerName || i.inquiryId}</button></td>
-          <td className={tdc + " truncate"} title={i.category}>{i.category}</td>
-          <td className={tdr}>{php(i.quotedPrice)}</td>
-          <td className={tdc}><Badge variant={i.isFullyPaid ? "success" : "neutral"} status={i.isFullyPaid ? "Fully Paid" : "Unpaid"} /></td>
-          <td className={tdc}><Badge status={inquiryStatus(i)} /></td>
-          <td className={tdc + " text-right"}><div className="flex items-center justify-end gap-1">
-            {i.status === "Pending" && <Button variant="secondary" type="button" onClick={event => { event.stopPropagation(); onStartCosting(i.inquiryId); }} className="whitespace-nowrap text-xs">Convert to job</Button>}
-            {i.status === "Pending" && <div className="table-row-actions"><Button variant="ghost" size="icon" aria-label="Edit inquiry" type="button" onClick={event => { event.stopPropagation(); setEditingId(i.inquiryId); setForm({ customerName: i.customerName, contactInfo: i.contactInfo, email: i.email, details: i.details, category: i.category, quotedPrice: String(i.quotedPrice), isFullyPaid: i.isFullyPaid, status: i.status }); setOpen(true); }} title="Edit"><PenSquare size={16} /></Button><Button variant="ghost" size="icon" className="row-action-delete" aria-label="Delete inquiry" type="button" onClick={event => { event.stopPropagation(); onDelete(i.inquiryId); }} title="Delete"><Trash2 size={16} /></Button></div>}
-          </div></td>
-        </TRow></Fragment>)}</tbody>
+        {Array.from(groups, ([day, items]) => {
+          const count = dayCounts.get(day)!;
+          const age = inquiryAgeDays(day, today);
+          return <tbody key={day}>
+            <tr className="inquiry-day"><th colSpan={showStatus ? 8 : 7} scope="rowgroup">
+              {recordDayLabel(day)} <span>· {count} {count === 1 ? "inquiry" : "inquiries"}</span>
+            </th></tr>
+            {items.map(i => <TRow key={i.inquiryId} instant onClick={() => setSelectedInquiry(i)}>
+              <td className={tdc + " font-medium"}><button type="button" className="inquiry-client block truncate rounded-sm text-left focus-visible:outline-2 focus-visible:outline-ring" title={i.customerName} onClick={() => setSelectedInquiry(i)}>{i.customerName || i.inquiryId}</button></td>
+              <td className={tdc}><Badge variant="neutral">{i.serviceType ?? (i.category || "—")}</Badge></td>
+              <td className={tdc}>{i.contactInfo ? <a href={"tel:" + i.contactInfo} aria-label={`Call ${i.customerName || i.inquiryId} at ${i.contactInfo}`} className="inquiry-call inline-flex items-center gap-1.5 rounded-sm text-muted-foreground hover:text-foreground hover:underline focus-visible:outline-2 focus-visible:outline-ring"><Phone size={13} strokeWidth={1.75} aria-hidden="true" />{formatContact(i.contactInfo)}</a> : "—"}</td>
+              <td className={tdc + " tabular-nums"}>{inquiryStatus(i) === "Quoted" && age !== null ? `${age} ${age === 1 ? "day" : "days"}` : "—"}</td>
+              <td className={tdr}>{php(i.quotedPrice)}</td>
+              <td className={tdc}><InquiryPaymentPill paid={i.isFullyPaid} /></td>
+              {showStatus && <td className={tdc}><Badge status={inquiryStatus(i)} /></td>}
+              <td className={tdc + " text-right"}>{i.status === "Pending" && <div className="flex items-center justify-end gap-1">
+                <Button variant="ghost" size="sm" onClick={() => onStartCosting(i.inquiryId)} className="inquiry-convert text-xs">Convert to job</Button>
+                <div className="table-row-actions">
+                  <Button variant="ghost" size="icon" aria-label="Edit inquiry" onClick={() => { setEditingId(i.inquiryId); setForm({ customerName: i.customerName, contactInfo: i.contactInfo, email: i.email, details: i.details, category: i.category, quotedPrice: String(i.quotedPrice), isFullyPaid: i.isFullyPaid, status: i.status }); setOpen(true); }} title="Edit"><PenSquare size={16} /></Button>
+                  <Button variant="ghost" size="icon" className="row-action-delete" aria-label="Delete inquiry" onClick={() => onDelete(i.inquiryId)} title="Delete"><Trash2 size={16} /></Button>
+                </div>
+              </div>}</td>
+            </TRow>)}
+          </tbody>;
+        })}
       </table>
     </div>}
     <ResultsPagination page={currentPage} total={filtered.length} label="inquiries" onChange={setPage} />
@@ -1186,10 +1288,10 @@ function InquiriesView({ inquiries, onAdd, onUpdate, onDelete, onStartCosting }:
         {selectedInquiry && <>
           <SheetHeader className="border-b border-border pb-4 pr-10">
             <SheetTitle>{selectedInquiry.customerName}</SheetTitle>
-            <SheetDescription>{selectedInquiry.category} · {fmtDate(selectedInquiry.date)}</SheetDescription>
+            <SheetDescription>{selectedInquiry.serviceType ?? selectedInquiry.category} · {recordDayLabel(selectedInquiry.date)}</SheetDescription>
           </SheetHeader>
           <div className="space-y-5 px-1">
-            <div className="flex flex-wrap gap-2"><Badge variant={selectedInquiry.isFullyPaid ? "success" : "neutral"} status={selectedInquiry.isFullyPaid ? "Fully Paid" : "Unpaid"} /><Badge status={inquiryStatus(selectedInquiry)} /></div>
+            <div className="flex flex-wrap gap-2"><InquiryPaymentPill paid={selectedInquiry.isFullyPaid} /><Badge status={inquiryStatus(selectedInquiry)} /></div>
             <dl className="space-y-4">
               <div><dt className="text-xs text-muted-foreground">Contact</dt><dd className="mt-1 text-sm font-medium">{selectedInquiry.contactInfo || "—"}</dd></div>
               <div><dt className="text-xs text-muted-foreground">Email</dt><dd className="mt-1 break-all text-sm font-medium">{selectedInquiry.email || "—"}</dd></div>
@@ -1275,12 +1377,14 @@ function InquiriesView({ inquiries, onAdd, onUpdate, onDelete, onStartCosting }:
           </FF>
           <FF label="Contact Info"><ContactInput className={ic} value={form.contactInfo} onChange={contactInfo => setForm(f => ({ ...f, contactInfo }))} required /></FF>
           <FF label="Email for receipt / pickup"><input type="email" className={ic} value={form.email} onChange={e => setForm(f => ({ ...f, email: e.target.value }))} placeholder="customer@example.com" /></FF>
-          <FF label="Service Type">
-            <select className={ic} aria-label="Service Type" value={form.category} onChange={e => setForm(f => ({ ...f, category: e.target.value }))} required>
-              <option value="" disabled>Select service type</option>
-              {form.category && !["Custom", "Repair", "Resize", "Cleaning"].includes(form.category) && <option value={form.category}>{form.category} (existing)</option>}
-              {["Custom", "Repair", "Resize", "Cleaning"].map(type => <option key={type} value={type}>{type}</option>)}
-            </select>
+          <FF label="Type">
+            <Select value={form.category} onValueChange={category => setForm(f => ({ ...f, category }))} required>
+              <SelectTrigger aria-label="Type" className="inquiry-select"><SelectValue placeholder="Select a type" /></SelectTrigger>
+              <SelectContent className="inquiry-select-menu costing-select-menu">
+                {form.category && !Object.hasOwn(SERVICE_RULES, form.category) && <SelectItem value={form.category}>{form.category} (existing)</SelectItem>}
+                {Object.keys(SERVICE_RULES).map(type => <SelectItem key={type} value={type}>{type}</SelectItem>)}
+              </SelectContent>
+            </Select>
           </FF>
           <FF label="Quoted Price (₱)"><input type="number" min="0" step="0.01" className={ic} value={form.quotedPrice} onChange={e => setForm(f => ({ ...f, quotedPrice: e.target.value }))} placeholder="0.00" required /></FF>
           <label className="flex items-center gap-2 self-end pb-2 text-sm"><input type="checkbox" checked={form.isFullyPaid} onChange={e => setForm(f => ({ ...f, isFullyPaid: e.target.checked }))} /> Fully Paid</label><div className="col-span-2"><FF label="Details / Notes"><textarea className={ic + " h-20 resize-none"} value={form.details} onChange={e => setForm(f => ({ ...f, details: e.target.value }))} placeholder="Describe the customer's request…" /></FF></div>
@@ -2014,7 +2118,7 @@ function AppContent() {
       className="sidebar-nav-item">
       <Icon size={18} className="shrink-0" aria-hidden="true" />
       {!sidebarCollapsed && <span>{TAB_LABELS[destination]}</span>}
-      {count > 0 && <span className="approval-nav-badge" aria-hidden="true">{count}</span>}
+      {count > 0 && <span className="approval-nav-badge" data-review={destination !== "APPROVALS" || undefined} aria-hidden="true">{count}</span>}
     </Link></Button>;
   };
 
