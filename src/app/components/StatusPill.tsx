@@ -7,7 +7,7 @@ const statusTones: Record<string, string> = {
   pending: "warning", "cash advance": "warning", "in progress": "warning", ongoing: "warning", "ready for pickup": "warning",
 };
 
-export function StatusPill({ status }: { status: string }) {
+export function StatusPill({ status, tone }: { status: string; tone?: "neutral" | "warning" | "danger" }) {
   const label = sentenceCase(status === "Released" ? "Taken / Released" : status);
-  return <span className="status-pill" data-tone={statusTones[label.toLowerCase()] ?? "neutral"}>{label}</span>;
+  return <span className="status-pill" data-tone={tone ?? statusTones[label.toLowerCase()] ?? "neutral"}>{label}</span>;
 }
