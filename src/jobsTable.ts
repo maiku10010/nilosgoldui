@@ -1,6 +1,7 @@
 import { recordDay } from './recordDay.ts';
+import { formatInvoiceNumber } from "./invoiceNumber.ts";
 export type JobFilter = 'all' | 'inProgress' | 'finished';
-export type JobSortKey = 'jobId' | 'clientName' | 'empId' | 'type' | 'sellingPrice' | 'totalCost' | 'profit' | 'marginPct' | 'status';
+export type JobSortKey = 'jobId' | 'clientName' | 'empId' | 'staffName' | 'type' | 'sellingPrice' | 'totalCost' | 'profit' | 'marginPct' | 'status';
 export interface JobTableRecord {
   serviceType?: string;
   empId?: string;
@@ -23,7 +24,7 @@ export function selectJobs<T extends JobTableRecord>(jobs: T[], options: {
   query: string; filter: JobFilter; sortKey: JobSortKey; direction: 1 | -1; page: number; pageSize: number; type?: string; missingCostsOnly?: boolean;
 }) {
   const query = options.query.trim().toLowerCase();
-  const matching = jobs.filter(job => [jobId(job), job.clientName, jobType(job), job.empId ?? "", job.staffName ?? ""].some(value => value.toLowerCase().includes(query))
+  const matching = jobs.filter(job => [jobId(job), formatInvoiceNumber(jobId(job)), job.clientName, jobType(job), job.empId ?? "", job.staffName ?? ""].some(value => value.toLowerCase().includes(query))
     && (!options.type || options.type === 'all' || jobType(job).toLowerCase() === options.type.toLowerCase()));
   const missingCostsCount = matching.filter(job => job.totalCost === 0).length;
   const visibleJobs = options.missingCostsOnly ? matching.filter(job => job.totalCost === 0) : matching;
@@ -31,6 +32,7 @@ export function selectJobs<T extends JobTableRecord>(jobs: T[], options: {
   for (const job of visibleJobs) { const group = jobGroup(job.status); if (group !== 'all') counts[group]++; }
   const value = (job: T): string | number | null => options.sortKey === 'jobId' ? jobId(job)
     : options.sortKey === 'type' ? jobType(job)
+    : options.sortKey === 'staffName' ? job.staffName ?? null
     : options.sortKey === 'marginPct' && job.totalCost === 0 ? null : job[options.sortKey] ?? null;
   const sorted = visibleJobs.filter(job => options.filter === 'all' || jobGroup(job.status) === options.filter).sort((a, b) => {
     const dayOrder = recordDay(b.jobDate).localeCompare(recordDay(a.jobDate));

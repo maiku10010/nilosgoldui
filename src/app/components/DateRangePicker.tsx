@@ -1,3 +1,4 @@
+import { recordDayLabel } from "../../recordDay";
 import { useEffect, useId, useState } from "react";
 import { formatISO, isValid, parseISO } from "date-fns";
 import { CalendarDays, ChevronDown } from "lucide-react";
@@ -16,7 +17,7 @@ function fromISO(value: string) {
 }
 
 const toISO = (date: Date) => formatISO(date, { representation: "date" });
-const format = (value: string) => fromISO(value)?.toLocaleDateString("en-PH", { month: "short", day: "numeric", year: "numeric" }) ?? "";
+const format = (value: string) => value ? recordDayLabel(value) : "";
 const fullDate = new Intl.DateTimeFormat("en-PH", { dateStyle: "full" });
 
 function RangeDay({ date }: DayContentProps) {

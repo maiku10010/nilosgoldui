@@ -1,3 +1,5 @@
+import { recordDayLabel } from "../../recordDay";
+import { SelectField, SelectOption } from "./ui/select";
 import { useSearchText, useViewParam } from "../viewState";
 import { useMemo, useState, type CSSProperties } from 'react';
 import { ChevronDown, Download, PenSquare, Plus, Search, Trash2 } from 'lucide-react';
@@ -11,7 +13,9 @@ import { DateRangePicker } from './DateRangePicker';
 
 const money = (n: number, decimals = 2) => new Intl.NumberFormat('en-PH', { style: 'currency', currency: 'PHP', minimumFractionDigits: decimals, maximumFractionDigits: decimals }).format(n);
 const compactMoney = (n: number) => '₱' + new Intl.NumberFormat('en', { notation: 'compact', maximumFractionDigits: 0 }).format(n);
-const displayDate = (date: string, month = false) => new Date(date + (month ? '-01T00:00:00' : 'T00:00:00')).toLocaleDateString('en-PH', { month: 'short', ...(month ? {} : { day: 'numeric' }), year: 'numeric' });
+const displayDate = (date: string, month = false) => month
+  ? new Date(date + "-01T00:00:00").toLocaleDateString("en-PH", { month: "short", year: "numeric" })
+  : recordDayLabel(date);
 export function ExpensesLedger({ expenses, onAdd, onEdit, onDelete, payroll = false }: { payroll?: boolean; expenses: ExpenseRecord[]; onAdd: () => void; onEdit: (row: ExpenseRecord) => void; onDelete: (id: string) => void }) {
   const title = payroll ? "Payroll" : "Expenses";
   const entryName = payroll ? "payment" : "expense";
@@ -83,10 +87,10 @@ export function ExpensesLedger({ expenses, onAdd, onEdit, onDelete, payroll = fa
       <div className="expense-month-chart-heading">
         <div><span className="section-label">Monthly totals · select a month</span><p className="mt-1 text-xs text-muted-foreground">Last 12 months{payroll ? " · search applied" : " · categories and search applied"}{selectedMonth ? ` · Selected: ${displayDate(selectedMonth, true)}` : ''}</p></div>
         {hasMonthlyChartData && <label className="expense-month-toggle">Month
-          <select className="rounded-md border border-border bg-card px-2 py-1" value={selectedMonth} onChange={event => { if (event.target.value) selectMonth(event.target.value); else { setStart(''); setEnd(''); setPage(1); } }}>
-            <option value="">No month selected</option>
-            {visibleMonths.map(month => <option key={month.key} value={month.key}>{displayDate(month.key, true)} ({money(month.amount)})</option>)}
-          </select>
+          <SelectField aria-label="Month" value={selectedMonth} onValueChange={value => { if (value) selectMonth(value); else { setStart(''); setEnd(''); setPage(1); } }}>
+            <SelectOption value="">No month selected</SelectOption>
+            {visibleMonths.map(month => <SelectOption key={month.key} value={month.key}>{displayDate(month.key, true)} ({money(month.amount)})</SelectOption>)}
+          </SelectField>
         </label>}
         <label className="expense-month-toggle"><input type="checkbox" checked={showAllMonths} onChange={event => setShowAllMonths(event.target.checked)} />Show all 12 months</label>
       </div>
@@ -128,6 +132,6 @@ export function ExpensesLedger({ expenses, onAdd, onEdit, onDelete, payroll = fa
         {!dateGroups.size && <tbody><tr><td colSpan={5} className="expense-empty">{expenses.length ? `No ${entryName}s match your filters.` : `No ${entryName}s recorded yet.`}</td></tr></tbody>}
       </table>
     </div>
-    <div className="expense-pagination"><p>{filtered.length ? `${(current - 1) * size + 1}–${Math.min(current * size, filtered.length)} of ${filtered.length} ${entryName}s` : `0 ${entryName}s`}</p><span className="text-xs text-muted-foreground">Daily subtotals include all matching {entryName}s for that date.</span><label>Rows per page <select aria-label="Rows per page" value={size} onChange={event => { setSize(Number(event.target.value)); setPage(1); }}>{[10, 25, 50, 100].map(n => <option key={n} value={n}>{n}</option>)}</select></label><Button variant="secondary" disabled={current <= 1} onClick={() => setPage(current - 1)}>Previous</Button><span>Page {current} of {pages}</span><Button variant="secondary" disabled={current >= pages} onClick={() => setPage(current + 1)}>Next</Button></div>
+    <div className="expense-pagination"><p>{filtered.length ? `${(current - 1) * size + 1}–${Math.min(current * size, filtered.length)} of ${filtered.length} ${entryName}s` : `0 ${entryName}s`}</p><span className="text-xs text-muted-foreground">Daily subtotals include all matching {entryName}s for that date.</span><div className="pagination-size">Rows per page <SelectField aria-label="Rows per page" value={size} onValueChange={value => { setSize(Number(value)); setPage(1); }}>{[10, 25, 50, 100].map(n => <SelectOption key={n} value={n}>{n}</SelectOption>)}</SelectField></div><Button variant="secondary" disabled={current <= 1} onClick={() => setPage(current - 1)}>Previous</Button><span>Page {current} of {pages}</span><Button variant="secondary" disabled={current >= pages} onClick={() => setPage(current + 1)}>Next</Button></div>
   </div>;
 }

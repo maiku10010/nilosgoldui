@@ -1,3 +1,6 @@
+import { formatInvoiceNumber } from "./invoiceNumber.ts";
+import { recordDay, recordDayLabel } from "./recordDay.ts";
+
 export type ApprovalChange = {
   key: string;
   label: string;
@@ -23,6 +26,8 @@ const valuesMatch = (left: unknown, right: unknown): boolean => {
 };
 
 export const approvalFieldLabel = (key: string): string => {
+  if (["empId", "staffId", "employeeId"].includes(key)) return "Staff";
+  if (key === "serviceType") return "Service type";
   const words = key
     .replace(/([a-z0-9])([A-Z])/g, "$1 $2")
     .replace(/[_-]+/g, " ")
@@ -63,7 +68,11 @@ const dateFields = /(?:date|deadline|updatedAt)$/i;
 export const approvalValue = (value: unknown, key = ""): string => {
   if (value === null || value === undefined || value === "" || value === "Not set") return "—";
   if (typeof value === "string") {
-    if (dateFields.test(key) && !Number.isNaN(Date.parse(value))) return new Date(value).toLocaleDateString("en-PH", { month: "short", day: "numeric", year: "numeric" });
+    if (key === "invoiceId") return formatInvoiceNumber(value);
+    if (dateFields.test(key)) {
+      const day = recordDay(value);
+      if (day) return recordDayLabel(day);
+    }
     if (moneyFields.test(key) && /^-?\d+(?:\.\d+)?$/.test(value.trim())) {
       return new Intl.NumberFormat("en-PH", { style: "currency", currency: "PHP", minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(Number(value));
     }

@@ -1,3 +1,4 @@
+import { formatInvoiceNumber } from "../../invoiceNumber";
 import { useId, useMemo, useRef, useState, type FormEvent } from "react";
 import { ChevronDown, LoaderCircle, Plus, X } from "lucide-react";
 import { finishSaleMaterials, materialQuantityError } from "../../inventorySummary";
@@ -100,7 +101,7 @@ export function FinishSaleModal({ job, inventory, onClose, onFinish }: Props) {
             </ul>}
           <div className="finish-sale-summary"><p>Finishing this sale will:</p><ul>
             <li>{selected.length ? "Deduct selected materials from inventory" : "Use no extra materials from inventory"}</li>
-            <li>Complete invoice <span className="tabular-nums">{job.invoiceId}</span></li>
+            <li>Complete invoice <span className="tabular-nums">{formatInvoiceNumber(job.invoiceId)}</span></li>
             <li>Move the job to Finished</li>
           </ul></div>
           {submitError && <p role="alert" className="finish-material-error">{submitError}</p>}

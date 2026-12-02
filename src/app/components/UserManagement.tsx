@@ -1,3 +1,4 @@
+import { SelectField, SelectOption } from "./ui/select";
 import { readableError } from "../../lib/readableError";
 import { titleCase } from "../../lib/titleCase";
 import { useEffect, useRef, useState, type FormEvent } from 'react';
@@ -199,10 +200,10 @@ export function UsersPage({ base, actorId }: { base: string; actorId: string }) 
             <span className="mt-1 block text-xs font-normal text-muted-foreground">3–100 letters, numbers, dots, underscores or hyphens.</span>
           </label>
           <label className="block text-sm font-medium">Role
-            <select className={inputClass} disabled={editing?.empId === actorId} value={role} onChange={event => setRole(event.target.value)}>
-              <option>Staff</option><option>Admin</option>
-              {editing && !['Admin', 'Staff'].includes(editing.empRole) && <option>{editing.empRole}</option>}
-            </select>
+            <SelectField aria-label="Role" disabled={editing?.empId === actorId} value={role} onValueChange={value => setRole(value)}>
+              <SelectOption value="Staff">Staff</SelectOption><SelectOption value="Admin">Admin</SelectOption>
+              {editing && !['Admin', 'Staff'].includes(editing.empRole) && <SelectOption value={editing.empRole}>{editing.empRole}</SelectOption>}
+            </SelectField>
           </label>
           {editing && role !== editing.empRole && <p className="text-sm text-muted-foreground">Changing the role signs the user out of all sessions.</p>}
         </fieldset>

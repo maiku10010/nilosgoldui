@@ -1,3 +1,4 @@
+import { recordDayLabel } from "../../recordDay";
 import { useState } from "react";
 import { CalendarDays } from "lucide-react";
 import { Button } from "./ui/button";
@@ -16,9 +17,10 @@ export function DatePicker({ value, onChange, min, max, label = "Date", disabled
 }) {
   const [open, setOpen] = useState(false);
   const selected = fromISO(value);
+  const dateLabel = selected ? recordDayLabel(value) : "Select date";
   return <Popover open={open} onOpenChange={setOpen}>
-    <PopoverTrigger asChild><Button id={id} aria-describedby={describedBy} variant="secondary" disabled={disabled} className="single-date-trigger" aria-label={`${label}: ${selected?.toLocaleDateString("en-PH", { month: "short", day: "numeric", year: "numeric" }) ?? "Select date"}`}>
-      <CalendarDays size={16} aria-hidden="true" />{selected?.toLocaleDateString("en-PH", { month: "short", day: "numeric", year: "numeric" }) ?? "Select date"}
+    <PopoverTrigger asChild><Button id={id} aria-describedby={describedBy} variant="secondary" disabled={disabled} className="single-date-trigger" aria-label={`${label}: ${dateLabel}`}>
+      <CalendarDays size={16} aria-hidden="true" />{dateLabel}
     </Button></PopoverTrigger>
     <PopoverContent className="single-date-popover" align="start">
       <Calendar mode="single" selected={selected} defaultMonth={selected} disabled={[...(min ? [{ before: fromISO(min)! }] : []), ...(max ? [{ after: fromISO(max)! }] : [])]} onSelect={date => { if (date) { onChange(toISO(date)); setOpen(false); } }} initialFocus />

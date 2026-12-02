@@ -1,3 +1,5 @@
+import { StatusPill } from "./components/StatusPill";
+import { formatInvoiceNumber } from "../invoiceNumber";
 import { readableError } from "../lib/readableError";
 import { titleCase } from "../lib/titleCase";
 import { recordDay, recordDayLabel } from "../recordDay";
@@ -13,7 +15,7 @@ import { Dashboard } from "./components/Dashboard";
 import * as ReorderSlider from "@radix-ui/react-slider";
 import { Button } from "./components/ui/button";
 import { Badge, sentenceCase } from "./components/ui/badge";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "./components/ui/select";
+import { SelectField, SelectOption } from "./components/ui/select";
 import { PageHeader } from "./components/PageHeader";
 import { DateRangePicker } from "./components/DateRangePicker";
 import { DatePicker } from "./components/DatePicker";
@@ -92,10 +94,7 @@ const marginVariant = (margin: number) => margin >= 50 ? "success" : margin >= 2
 const php = (n: number) =>
   "₱" + n.toLocaleString("en-PH", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const pct = (n: number) => n.toFixed(2) + "%";
-const fmtDate = (d: string) =>
-  new Date(d + "T00:00:00").toLocaleDateString("en-PH", {
-    month: "short", day: "numeric", year: "numeric",
-  });
+const fmtDate = (day: string) => recordDayLabel(recordDay(day));
 const todayISO = () => {
   const now = new Date();
   return [now.getFullYear(), String(now.getMonth() + 1).padStart(2, "0"), String(now.getDate()).padStart(2, "0")].join("-");
@@ -133,12 +132,8 @@ const normalizeSale = (row: any): Sale => ({
   receiptSentAt: row.receiptSentAt ? String(row.receiptSentAt) : null,
   status: statusLabel(row.status) as SaleStatus,
 });
-function PaymentPill({ outstanding, status }: { outstanding: boolean; status: string }) {
-  return <Badge variant={outstanding ? "warning" : "success"}>{status}</Badge>;
-}
-
 function InquiryPaymentPill({ paid }: { paid: boolean }) {
-  return <PaymentPill outstanding={!paid} status={paid ? "Fully paid" : "Unpaid"} />;
+  return <StatusPill status={paid ? "Fully paid" : "Unpaid"} />;
 }
 
 const normalizeJobCost = (row: any): JobCost => {
@@ -234,6 +229,7 @@ function Modal({ title, onClose, onSubmit, children, submitLabel = "Save entry",
     });
   };
   const handleFormSubmit = (event: React.FormEvent<HTMLFormElement>) => {
+    if (isSubmitting || submitDisabled) { event.preventDefault(); return; }
     const controls = Array.from(event.currentTarget.elements) as Array<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement | HTMLButtonElement>;
     const invalid = controls.filter(control => control.willValidate && !control.validity.valid);
     if (invalid.length) {
@@ -244,7 +240,8 @@ function Modal({ title, onClose, onSubmit, children, submitLabel = "Save entry",
         if (field?.dataset.field) next[field.dataset.field] = control.validationMessage;
       }
       setFieldErrors(next);
-      invalid[0].focus();
+      const first = invalid[0];
+      (first.closest(".form-field")?.querySelector<HTMLButtonElement>(".app-select-trigger") ?? first).focus();
       return;
     }
     onSubmit(event);
@@ -291,7 +288,7 @@ function FF({ label, children, helper }: { label: string; children: React.ReactN
   let controlId: string | undefined;
   const bindControl = (nodes: React.ReactNode): React.ReactNode => Children.map(nodes, node => {
     if (controlId || !isValidElement<React.HTMLAttributes<HTMLElement>>(node)) return node;
-    if (["input", "select", "textarea", ContactInput, CurrencyInput, DatePicker].some(type => type === node.type)) {
+    if (["input", "textarea", ContactInput, CurrencyInput, DatePicker, SelectField].some(type => type === node.type)) {
       controlId = node.props.id ?? id;
       const describedBy = [node.props["aria-describedby"], helper && id + "-hint", error && id + "-error"].filter(Boolean).join(" ");
       return cloneElement(node, { id: controlId, "aria-describedby": describedBy || undefined, "aria-invalid": error ? true : node.props["aria-invalid"] });
@@ -532,7 +529,7 @@ function DailySalesView({ sales, jobCosts, onUpdate, onDelete, onJobs, isAdmin }
   const matchingSales = salesWithStaff.filter(s =>
     (!startDate || s.date >= startDate) && (!endDate || s.date <= endDate) &&
     (!unpaidOnly || hasBalance(s.balance)) &&
-    [s.clientName, s.invoiceId, s.serviceType, s.status, s.staffName, s.staffId].some(value => value.toLowerCase().includes(query))
+    [s.clientName, s.invoiceId, formatInvoiceNumber(s.invoiceId), s.serviceType, s.status, s.staffName, s.staffId].some(value => value.toLowerCase().includes(query))
   );
   const categorySales = matchingSales.filter(s => typeFilter === "All" || s.serviceType === typeFilter);
   const showJobStatus = categorySales.some(s => s.jobStatus !== "Finished");
@@ -552,7 +549,7 @@ function DailySalesView({ sales, jobCosts, onUpdate, onDelete, onJobs, isAdmin }
   const balanceValue = (balance: number) => !hasBalance(balance) ? <span className="text-muted-foreground">—</span> : <span className="text-warning tabular-nums">{php(balance)}</span>;
   const downloadCsv = () => {
     const cell = (value: string | number) => { const raw = String(value); const safe = /^[=+@\-]/.test(raw) ? `'${raw}` : raw; return `"${safe.replaceAll('"', '""')}"`; };
-    const rows = [["Date", "Invoice", "Client", "Contact", "Type", "Employee ID", "Total", "Collected", "Balance", "Status"], ...filtered.map(s => [s.date, s.invoiceId, s.clientName, s.contactNum, s.serviceType, s.staffId, s.price.toFixed(2), s.payment.toFixed(2), s.balance.toFixed(2), s.status])];
+    const rows = [["Date", "Invoice", "Client", "Contact", "Service type", "Staff", "Total", "Collected", "Balance", "Status"], ...filtered.map(s => [s.date, formatInvoiceNumber(s.invoiceId), s.clientName, s.contactNum, s.serviceType, s.staffName, s.price.toFixed(2), s.payment.toFixed(2), s.balance.toFixed(2), s.status])];
     const url = URL.createObjectURL(new Blob([rows.map(row => row.map(cell).join(",")).join("\r\n")], { type: "text/csv;charset=utf-8;" }));
     const link = document.createElement("a"); link.href = url; link.download = `sales-${startDate || "all"}-${endDate || "dates"}.csv`; link.click(); window.setTimeout(() => URL.revokeObjectURL(url), 1000);
   };
@@ -596,13 +593,12 @@ function DailySalesView({ sales, jobCosts, onUpdate, onDelete, onJobs, isAdmin }
   };
 
   const jobStatusControl = (sale: (typeof salesWithStaff)[number]) => {
-    const pill = <Badge variant={["Finished", "Released"].includes(sale.jobStatus) ? "success" : "warning"}>{sale.jobStatusSort}</Badge>;
+    const pill = <StatusPill status={sale.jobStatusSort} />;
     if (!sale.jobCostId) return pill;
-    return <span className="relative inline-flex rounded-md focus-within:ring-2 focus-within:ring-ring">
-      {pill}
-      <select aria-label={`Job status for ${sale.invoiceId}`} title="Change job status" className="absolute inset-0 h-full w-full cursor-pointer opacity-0 disabled:cursor-default" value={sale.jobStatus} disabled={updatingStatus !== null} onClick={event => event.stopPropagation()} onChange={event => changeJobStatus(sale, event.target.value)}>
-        <option value="In Progress">In progress</option><option value="Ready for Pickup">Ready for pickup</option><option value="Released">Taken / Released</option><option value="Finished">Finished</option>
-      </select>
+    return <span className="inline-flex" onClick={event => event.stopPropagation()} onKeyDown={event => event.stopPropagation()}>
+      <SelectField aria-label={`Job status for ${formatInvoiceNumber(sale.invoiceId)}`} title="Change job status" className="w-auto gap-1 px-1" triggerContent={pill} value={sale.jobStatus} disabled={updatingStatus !== null} onValueChange={value => changeJobStatus(sale, value)}>
+        <SelectOption value="In Progress">In progress</SelectOption><SelectOption value="Ready for Pickup">Ready for pickup</SelectOption><SelectOption value="Released">Taken / Released</SelectOption><SelectOption value="Finished">Finished</SelectOption>
+      </SelectField>
     </span>;
   };
 
@@ -630,26 +626,26 @@ function DailySalesView({ sales, jobCosts, onUpdate, onDelete, onJobs, isAdmin }
     </div>
     <div ref={tableScroll} className="sales-table-scroll rounded-xl border border-border" role="region" aria-label="Sales table" tabIndex={0}><table className="w-full min-w-[1020px] text-xs font-sans">
       <thead className="sticky top-0 z-10"><tr>
-        {[[dateHeading, "date"], ["Invoice #", "invoiceId"], ["Client", "clientName"], ["Contact", "contactNum"], ["Type", "serviceType"], ["Staff", "staffName"]].map(([h, k]) => <SortableHeader key={h} label={h} sortKey={k} sort={sort} onSort={toggleSort} />)}
+        {[[dateHeading, "date"], ["Invoice #", "invoiceId"], ["Client", "clientName"], ["Contact", "contactNum"], ["Service type", "serviceType"], ["Staff", "staffName"]].map(([h, k]) => <SortableHeader key={h} label={h} sortKey={k} sort={sort} onSort={toggleSort} />)}
         {[["Total price", "price"], ["Collected", "payment"], ["Balance", "balance"]].map(([h, k]) => <SortableHeader key={h} label={h} sortKey={k} sort={sort} onSort={toggleSort} align="right" />)}
         {showJobStatus && <SortableHeader label="Job status" sortKey="jobStatusSort" sort={sort} onSort={toggleSort} />}<SortableHeader label="Payment" sortKey="paymentStatusSort" sort={sort} onSort={toggleSort} /><th className={thc} scope="col"><span className="sr-only">Actions</span></th>
       </tr></thead>
       <tbody>{visibleSales.map(s => <TRow key={s.id} onClick={() => setSelectedInvoice(s.invoiceId)}>
-        <td className={tdc + " h-11 !py-1"}>{fmtDate(s.date)}</td><td className={tdc + " h-11 !py-1 text-muted-foreground"}><Button variant="ghost" aria-label={`View invoice ${s.invoiceId}`} className="h-8 px-1 font-mono text-xs" onClick={event => { event.stopPropagation(); setSelectedInvoice(s.invoiceId); }}>{s.invoiceId}</Button></td><td className={tdc + " h-11 !py-1 font-medium"}>{s.clientName}</td><td className={tdc + " h-11 !py-1 text-muted-foreground"}>{formatContact(s.contactNum)}</td>
+        <td className={tdc + " h-11 !py-1"}>{fmtDate(s.date)}</td><td className={tdc + " h-11 !py-1 text-muted-foreground"}><Button variant="ghost" aria-label={`View invoice ${formatInvoiceNumber(s.invoiceId)}`} className="h-8 px-1 font-mono text-xs" onClick={event => { event.stopPropagation(); setSelectedInvoice(s.invoiceId); }}>{formatInvoiceNumber(s.invoiceId)}</Button></td><td className={tdc + " h-11 !py-1 font-medium"}>{s.clientName}</td><td className={tdc + " h-11 !py-1 text-muted-foreground"}>{formatContact(s.contactNum)}</td>
         <td className={tdc + " h-11 !py-1"}>{sentenceCase(s.serviceType)}</td>
         <td className={tdc}>{s.staffName || "—"}</td>
         <td className={tdr + " h-11 !py-1"}>{php(s.price)}</td><td className={tdr + " h-11 !py-1"}>{php(s.payment)}</td><td className={tdr + " h-11 !py-1"}>{balanceValue(s.balance)}</td>
         {showJobStatus && <td className={tdc + " h-11 !py-1"}>{jobStatusControl(s)}</td>}
-        <td className={tdc + " h-11 !py-1"}><PaymentPill outstanding={hasBalance(s.balance)} status={s.paymentStatusSort} /></td>
+        <td className={tdc + " h-11 !py-1"}><StatusPill status={s.paymentStatusSort} /></td>
         <td className={tdc + " h-11 !py-1"}><div className="sales-row-actions table-row-actions">
-          <Button variant="ghost" size="icon" aria-label={`Edit invoice ${s.invoiceId}`} onClick={event => { event.stopPropagation(); editSale(s); }} title="Edit"><PenSquare size={16} /></Button>
-          <Button variant="ghost" size="icon" className="sales-delete" aria-label={`Delete invoice ${s.invoiceId}`} onClick={event => { event.stopPropagation(); onDelete(s.id); }} title="Delete"><Trash2 size={16} /></Button>
+          <Button variant="ghost" size="icon" aria-label={`Edit invoice ${formatInvoiceNumber(s.invoiceId)}`} onClick={event => { event.stopPropagation(); editSale(s); }} title="Edit"><PenSquare size={16} /></Button>
+          <Button variant="ghost" size="icon" className="sales-delete" aria-label={`Delete invoice ${formatInvoiceNumber(s.invoiceId)}`} onClick={event => { event.stopPropagation(); onDelete(s.id); }} title="Delete"><Trash2 size={16} /></Button>
         </div></td>
       </TRow>)}{!visibleSales.length && <EmptyRow cols={showJobStatus ? 12 : 11} />}</tbody>
     </table></div>
-    <div className="expense-pagination"><p role="status">Showing {visibleSales.length.toLocaleString()} of {filtered.length.toLocaleString()}</p><label>Rows per page <select aria-label="Rows per page" value={pageSize} onChange={event => { setPageSize(Number(event.target.value)); setPage(1); }}>{[10, 25, 50, 100].map(size => <option key={size} value={size}>{size}</option>)}</select></label><Button variant="secondary" disabled={currentPage <= 1} onClick={() => setPage(currentPage - 1)}>Previous</Button><span>Page {currentPage} of {pages}</span><Button variant="secondary" disabled={currentPage >= pages} onClick={() => setPage(currentPage + 1)}>Next</Button></div>
+    <div className="expense-pagination"><p role="status">Showing {visibleSales.length.toLocaleString()} of {filtered.length.toLocaleString()}</p><div className="pagination-size">Rows per page <SelectField aria-label="Rows per page" value={pageSize} onValueChange={value => { setPageSize(Number(value)); setPage(1); }}>{[10, 25, 50, 100].map(size => <SelectOption key={size} value={size}>{size}</SelectOption>)}</SelectField></div><Button variant="secondary" disabled={currentPage <= 1} onClick={() => setPage(currentPage - 1)}>Previous</Button><span>Page {currentPage} of {pages}</span><Button variant="secondary" disabled={currentPage >= pages} onClick={() => setPage(currentPage + 1)}>Next</Button></div>
     <Sheet open={!!selectedSale} onOpenChange={open => { if (!open) setSelectedInvoice(null); }}><SheetContent side="right" className="w-full overflow-y-auto sm:max-w-md">
-      {selectedSale && <><SheetHeader className="border-b border-border pb-4 pr-10"><SheetTitle>Invoice {selectedSale.invoiceId}</SheetTitle><SheetDescription>{fmtDate(selectedSale.date)} · {sentenceCase(selectedSale.serviceType)}</SheetDescription></SheetHeader><div className="space-y-6 px-1">
+      {selectedSale && <><SheetHeader className="border-b border-border pb-4 pr-10"><SheetTitle>Invoice {formatInvoiceNumber(selectedSale.invoiceId)}</SheetTitle><SheetDescription>{fmtDate(selectedSale.date)} · {sentenceCase(selectedSale.serviceType)}</SheetDescription></SheetHeader><div className="space-y-6 px-1">
         {selectedSale.loyverseModifier && <p className="text-sm">Loyverse modifier <span className="font-medium">{selectedSale.loyverseModifier}</span></p>}
         <p className="text-sm"><span className="text-muted-foreground">Staff</span> {selectedSale.staffName || (selectedSale.staffId ? "Name unavailable" : "Unassigned")}</p>
         <div className="flex flex-wrap gap-2">
@@ -657,7 +653,7 @@ function DailySalesView({ sales, jobCosts, onUpdate, onDelete, onJobs, isAdmin }
           <Button variant="ghost" className="sales-delete" onClick={() => { setSelectedInvoice(null); onDelete(selectedSale.id); }}><Trash2 size={16} />Delete sale</Button>
         </div>
         <section><h3 className="text-sm font-semibold">Client information</h3><dl className="mt-3 space-y-3 text-sm"><div><dt className="text-xs text-muted-foreground">Client</dt><dd>{selectedSale.clientName || "—"}</dd></div><div><dt className="text-xs text-muted-foreground">Contact</dt><dd>{formatContact(selectedSale.contactNum)}</dd></div><div><dt className="text-xs text-muted-foreground">Email</dt><dd className="break-all">{selectedSale.email || "—"}</dd></div></dl></section>
-        <section><h3 className="text-sm font-semibold">Invoice summary</h3><dl className="mt-3 space-y-3 text-sm"><div className="flex justify-between gap-3"><dt className="text-muted-foreground">Total</dt><dd className="tabular-nums">{php(selectedSale.price)}</dd></div><div className="flex justify-between gap-3"><dt className="text-muted-foreground">Collected</dt><dd className="tabular-nums">{php(selectedSale.payment)}</dd></div><div className="flex justify-between gap-3"><dt className="text-muted-foreground">Balance</dt><dd>{balanceValue(selectedSale.balance)}</dd></div><div className="flex justify-between gap-3"><dt className="text-muted-foreground">Job status</dt><dd>{jobStatusControl(selectedSale)}</dd></div><div className="flex justify-between gap-3"><dt className="text-muted-foreground">Payment</dt><dd><PaymentPill outstanding={hasBalance(selectedSale.balance)} status={paymentStatus(selectedSale.price, selectedSale.payment)} /></dd></div></dl></section>
+        <section><h3 className="text-sm font-semibold">Invoice summary</h3><dl className="mt-3 space-y-3 text-sm"><div className="flex justify-between gap-3"><dt className="text-muted-foreground">Total</dt><dd className="tabular-nums">{php(selectedSale.price)}</dd></div><div className="flex justify-between gap-3"><dt className="text-muted-foreground">Collected</dt><dd className="tabular-nums">{php(selectedSale.payment)}</dd></div><div className="flex justify-between gap-3"><dt className="text-muted-foreground">Balance</dt><dd>{balanceValue(selectedSale.balance)}</dd></div><div className="flex justify-between gap-3"><dt className="text-muted-foreground">Job status</dt><dd>{jobStatusControl(selectedSale)}</dd></div><div className="flex justify-between gap-3"><dt className="text-muted-foreground">Payment</dt><dd><StatusPill status={paymentStatus(selectedSale.price, selectedSale.payment)} /></dd></div></dl></section>
         <section><h3 className="text-sm font-semibold">Payment history</h3>{(selectedSale.payments?.length ? selectedSale.payments : selectedSale.payment > 0 ? [{ amount: selectedSale.payment, paidAt: selectedSale.date }] : []).length ? <ul className="mt-3 divide-y divide-border">{(selectedSale.payments?.length ? selectedSale.payments : selectedSale.payment > 0 ? [{ amount: selectedSale.payment, paidAt: selectedSale.date }] : []).map((payment, index) => <li key={`${payment.paidAt ?? "undated"}-${index}`} className="flex justify-between gap-3 py-3 text-sm"><span>{payment.paidAt ? fmtDate(payment.paidAt) : "Date unavailable"}</span><span className="font-medium tabular-nums">{php(payment.amount)}</span></li>)}</ul> : <p className="mt-3 text-sm text-muted-foreground">No payments recorded yet.</p>}</section>
         <section><div className="flex items-center justify-between gap-3"><h3 className="text-sm font-semibold">Linked job costing</h3>{selectedJob && <Button variant="ghost" onClick={onJobs}>Open jobs</Button>}</div>{selectedJob ? <dl className="mt-3 space-y-3 rounded-lg border border-border bg-muted/30 p-3 text-sm"><div><dt className="text-xs text-muted-foreground">Job ID</dt><dd className="font-mono">{selectedJob.jobCostId}</dd></div><div><dt className="text-xs text-muted-foreground">Item</dt><dd>{selectedJob.itemName || "—"}</dd></div><div className="flex justify-between gap-3"><dt className="text-muted-foreground">Job cost</dt><dd className="tabular-nums">{php(selectedJob.totalCost)}</dd></div><div className="flex justify-between gap-3"><dt className="text-muted-foreground">Profit</dt><dd className="tabular-nums">{php(selectedJob.profit)}</dd></div></dl> : <p className="mt-3 text-sm text-muted-foreground">No linked job costing record.</p>}</section>
       </div></>}
@@ -668,23 +664,23 @@ function DailySalesView({ sales, jobCosts, onUpdate, onDelete, onJobs, isAdmin }
         {!isAdmin && <p className="sale-approval-banner" role="note"><Info size={16} aria-hidden="true" />Changes will be sent to an admin for approval</p>}
         <fieldset className="sale-edit-group" disabled={isSubmitting}><legend>Client</legend>
           <div className="grid grid-cols-2 gap-4">
-            <FF label="Invoice #"><input aria-label="Invoice number" className={ic} value={form.invoiceId} readOnly /></FF>
+            <FF label="Invoice #"><input aria-label="Invoice number" className={ic} value={formatInvoiceNumber(form.invoiceId)} readOnly /></FF>
             <FF label="Client name"><input aria-label="Client name" className={ic} value={form.clientName} readOnly /></FF>
             <div className="col-span-2"><FF label="Contact #"><ContactInput className={ic} value={form.contactNum} onChange={contactNum => setForm(f => ({ ...f, contactNum }))} required={!editingLoyverse} /></FF></div>
           </div>
         </fieldset>
         <fieldset className="sale-edit-group" disabled={isSubmitting}><legend>Payment</legend>
           <div className="grid grid-cols-2 gap-4">
-            <FF label="Service type"><select aria-label="Service type" className={ic} value={form.serviceType} onChange={e => setForm(f => ({ ...f, serviceType: e.target.value as ServiceType }))}>
-              {(Object.keys(SERVICE_RULES) as ServiceType[]).map(t => <option key={t}>{t}</option>)}
-            </select></FF>
+            <FF label="Service type"><SelectField aria-label="Service type" value={form.serviceType} onValueChange={value => setForm(f => ({ ...f, serviceType: value as ServiceType }))}>
+              {(Object.keys(SERVICE_RULES) as ServiceType[]).map(t => <SelectOption key={t} value={t}>{t}</SelectOption>)}
+            </SelectField></FF>
             <FF label="Date"><DatePicker value={form.date} max={todayISO()} onChange={date => setForm(f => ({ ...f, date }))} label="Sale date" disabled={isSubmitting} /></FF>
             <div className="col-span-2"><FF label="Staff" helper={staffError ? "Staff list could not be loaded." : undefined}>
-              <select aria-label="Staff" className={ic} value={form.empId} onChange={event => setForm(current => ({ ...current, empId: event.target.value }))} required={!editingLoyverse}>
-                <option value="" disabled>Choose an employee</option>
-                {form.empId && !staff.some(person => person.empId === form.empId) && <option value={form.empId}>{salesWithStaff.find(sale => sale.invoiceId === editingId)?.staffName || "Assigned staff"}</option>}
-                {staff.map(person => <option key={person.empId} value={person.empId}>{person.empName}</option>)}
-              </select>
+              <SelectField aria-label="Staff" value={form.empId} onValueChange={value => setForm(current => ({ ...current, empId: value }))} required={!editingLoyverse} placeholder="Select staff">
+
+                {form.empId && !staff.some(person => person.empId === form.empId) && <SelectOption value={form.empId}>{salesWithStaff.find(sale => sale.invoiceId === editingId)?.staffName || "Name unavailable"}</SelectOption>}
+                {staff.map(person => <SelectOption key={person.empId} value={person.empId}>{person.empName}</SelectOption>)}
+              </SelectField>
             </FF></div>
             <FF label="Total price"><CurrencyInput aria-label="Total price" className={ic} value={form.price} onChange={price => setForm(f => ({ ...f, price }))} placeholder="0.00" required />{form.price && Number(form.price) <= 0 && <p className="field-error" role="alert">Total price must be greater than zero.</p>}</FF>
             <FF label="Payment"><CurrencyInput aria-label="Payment" className={ic} value={form.payment} onChange={payment => setForm(f => ({ ...f, payment }))} placeholder="0.00" aria-invalid={!!paymentSummary.paymentError} aria-describedby={paymentSummary.paymentError ? "sale-payment-error" : undefined} />{paymentSummary.paymentError && <p id="sale-payment-error" className="field-error" role="alert">{paymentSummary.paymentError}</p>}</FF>
@@ -851,31 +847,25 @@ function JobCostingView({ isAdmin, jobCosts, inquiries, inventory, goldRate, sel
             {costFormError && <p className="cost-form-error" role="alert">{costFormError}</p>}
             <section className="costing-inquiry-summary" aria-label={editingId ? "Job details" : "Selected inquiry"}>
               <div><p className="section-label">Client</p><p className="font-medium">{form.clientName || "—"}</p></div>
-              <div><p className="section-label">Type</p><p><Badge variant="neutral">{editingId ? form.serviceType : linkedInquiry?.serviceType ?? (linkedInquiry?.category || form.serviceType)}</Badge></p></div>
+              <div><p className="section-label">Service type</p><p><Badge variant="neutral">{editingId ? form.serviceType : linkedInquiry?.serviceType ?? (linkedInquiry?.category || form.serviceType)}</Badge></p></div>
               <div><p className="section-label">{editingId && !existingJob?.hasInquiryQuote ? "Invoice price" : "Quoted price"}</p><p className="font-medium tabular-nums">{savedQuote == null ? "—" : php(savedQuote)}</p></div>
-              {editingId && <div><p className="section-label">Reference</p><p className="font-medium">{form.invoiceId}</p></div>}
+              {editingId && <div><p className="section-label">Reference</p><p className="font-medium">{formatInvoiceNumber(form.invoiceId)}</p></div>}
             </section>
             <section className="job-costing-group">
               <h2 className="job-costing-group-heading">Workshop details</h2>
               <div className="job-costing-field-grid">
-                {!editingId && <FF label="Job type">{changingServiceType
-                  ? <Select value={form.serviceType} onValueChange={value => { setStockServerError(""); setCostFormError(""); setForm(f => changeCostingService(f, value as ServiceType)); }}>
-                      <SelectTrigger aria-label="Job type" className="inquiry-select"><SelectValue /></SelectTrigger>
-                      <SelectContent className="inquiry-select-menu costing-select-menu">{Object.keys(SERVICE_RULES).map(type => <SelectItem value={type} key={type}>{type}</SelectItem>)}</SelectContent>
-                    </Select>
+                {!editingId && <FF label="Service type">{changingServiceType
+                  ? <SelectField value={form.serviceType} onValueChange={value => { setStockServerError(""); setCostFormError(""); setForm(f => changeCostingService(f, value as ServiceType)); }} aria-label="Service type">{Object.keys(SERVICE_RULES).map(type => <SelectOption value={type} key={type}>{type}</SelectOption>)}</SelectField>
                   : <div className="flex min-h-9 items-center gap-2">
                       <Badge variant="neutral">{form.serviceType}</Badge>
-                      <Button variant="link" className="h-auto px-0 py-0 text-xs" onClick={() => setChangingServiceType(true)} disabled={isSubmitting} aria-label="Change job type">Change</Button>
+                      <Button variant="link" className="h-auto px-0 py-0 text-xs" onClick={() => setChangingServiceType(true)} disabled={isSubmitting} aria-label="Change service type">Change</Button>
                     </div>}
                 </FF>}
-                <FF label="Assigned staff" helper={staffError || undefined}>
-                  <Select value={form.empId} onValueChange={empId => setForm(f => ({ ...f, empId }))} required disabled={staffLoading}>
-                    <SelectTrigger aria-label="Assigned staff" className="inquiry-select"><SelectValue placeholder={staffLoading ? "Loading staff…" : "Select staff"} /></SelectTrigger>
-                    <SelectContent className="inquiry-select-menu costing-select-menu">
-                      {historicalStaff && existingJob?.empId && <SelectItem value={existingJob.empId}>{existingJob.staffName || existingJob.empId} (current assignment)</SelectItem>}
-                      {staff.map(person => <SelectItem key={person.empId} value={person.empId}>{person.empName} · {person.empRole}</SelectItem>)}
-                    </SelectContent>
-                  </Select>
+                <FF label="Staff" helper={staffError || undefined}>
+                  <SelectField value={form.empId} onValueChange={empId => setForm(f => ({ ...f, empId }))} required disabled={staffLoading} aria-label="Staff" placeholder={staffLoading ? "Loading staff…" : "Select staff"}>
+                      {historicalStaff && existingJob?.empId && <SelectOption value={existingJob.empId}>{existingJob.staffName || "Name unavailable"} (current assignment)</SelectOption>}
+                      {staff.map(person => <SelectOption key={person.empId} value={person.empId}>{person.empName} · {person.empRole}</SelectOption>)}
+                    </SelectField>
                 </FF>
                 <FF label="Item name (optional)"><input className={ic} value={form.itemName} onChange={e => setForm(f => ({ ...f, itemName: e.target.value }))} autoCapitalize="words" onBlur={e => { const value = titleCase(e.currentTarget.value); setForm(f => ({ ...f, itemName: value })); }} placeholder="e.g. Gold ring" maxLength={120} /></FF>
                 <FF label="Delivery date (optional)"><DatePicker min={todayISO()} label="Delivery date" value={form.deadline} onChange={deadline => setForm(f => ({ ...f, deadline }))} disabled={isSubmitting} /></FF>
@@ -887,14 +877,11 @@ function JobCostingView({ isAdmin, jobCosts, inquiries, inventory, goldRate, sel
                 <div className="col-span-2">
                   <FF label={goldSourceRequired ? "Material source" : "Material source (optional)"}>
                     <div className="flex flex-wrap items-center gap-2">
-                      <Select value={form.goldSourceId || (goldSourceRequired ? "" : "none")} onValueChange={value => updateGold({ goldSourceId: value === "none" ? "" : value, ...(value === "CUSTOMER_GOLD" ? { goldCostPerG: "0" } : {}) })} required={goldSourceRequired}>
-                        <SelectTrigger aria-label="Material source" className="inquiry-select min-w-0 flex-1" aria-describedby={selectedGoldSource ? "cost-gold-available" : undefined}><SelectValue placeholder="Select a material source" /></SelectTrigger>
-                        <SelectContent className="inquiry-select-menu costing-select-menu">
-                          {!goldSourceRequired && <SelectItem value="none">No material source</SelectItem>}
-                          <SelectItem value="CUSTOMER_GOLD">Customer gold</SelectItem>
-                          {goldSources.map(source => <SelectItem key={source.referenceId} value={source.referenceId}>{source.itemName}</SelectItem>)}
-                        </SelectContent>
-                      </Select>
+                      <SelectField value={form.goldSourceId || (goldSourceRequired ? "" : "none")} onValueChange={value => updateGold({ goldSourceId: value === "none" ? "" : value, ...(value === "CUSTOMER_GOLD" ? { goldCostPerG: "0" } : {}) })} required={goldSourceRequired} aria-label="Material source" className="min-w-0 flex-1" aria-describedby={selectedGoldSource ? "cost-gold-available" : undefined} placeholder="Select a material source">
+                          {!goldSourceRequired && <SelectOption value="none">No material source</SelectOption>}
+                          <SelectOption value="CUSTOMER_GOLD">Customer gold</SelectOption>
+                          {goldSources.map(source => <SelectOption key={source.referenceId} value={source.referenceId}>{source.itemName}</SelectOption>)}
+                        </SelectField>
                       {selectedGoldSource && <Badge id="cost-gold-available" variant="neutral">Available · {milligramsToGrams(selectedGoldSource.availableMg)} g</Badge>}
                     </div>
                   </FF>
@@ -932,7 +919,7 @@ function JobCostingView({ isAdmin, jobCosts, inquiries, inventory, goldRate, sel
               {rules.stone && <div className="cost-summary-detail"><dt>Stone</dt><dd>{form.stoneCost.trim() ? php(Number(form.stoneCost)) : "—"}</dd></div>}
               {rules.labor && <div className="cost-summary-detail"><dt>Labor</dt><dd>{laborCostInput ? php(Number(laborCostInput)) : "—"}</dd></div>}
               <div className="cost-summary-total"><dt>Total cost</dt><dd>{materialsEntered ? php(live.total) : "—"}</dd></div>
-              <div><dt>Profit</dt><dd className={liveMargin === null ? "text-muted-foreground" : live.profit < 0 ? "text-danger" : "text-success"}>{liveMargin === null ? "—" : php(live.profit)}</dd></div>
+              <div><dt>Profit</dt><dd className={liveMargin === null ? "text-muted-foreground" : live.profit < 0 ? "text-warning" : "text-success"}>{liveMargin === null ? "—" : php(live.profit)}</dd></div>
               <div><dt>Margin</dt><dd>{liveMargin === null ? <span className="text-muted-foreground">—</span> : <Badge variant={marginVariant(liveMargin)}>{pct(liveMargin)}</Badge>}</dd></div>
             </dl>
             {liveMargin !== null && liveMargin < 30 && <p className="cost-margin-warning" role="status">Margin is below 30%. Review your selling price.</p>}
@@ -986,6 +973,7 @@ function GoldInventoryView({ inventory, goldRate, onAdd, onUpdate, onDelete, isA
   const [form, setForm] = useState(blank);
   const products = useMemo(() => groupInventory(inventory), [inventory]);
   const [deleteProductKey, setDeleteProductKey] = useState<string | null>(null);
+  const [deleteMovementId, setDeleteMovementId] = useState("");
   const deleteProduct = products.find(product => product.key === deleteProductKey);
   const deleteMovements = deleteProduct?.movements.filter(entry => !isJobInventoryMovement(entry)) ?? [];
   const [detailsProduct, setDetailsProduct] = useState<(typeof products)[number] | null>(null);
@@ -1064,7 +1052,7 @@ function GoldInventoryView({ inventory, goldRate, onAdd, onUpdate, onDelete, isA
   return <div className="space-y-4">
     <PageHeader title="Inventory" description="Track stock, materials, and movement across your workshop." action={<AddStockChangeButton onClick={() => { setForm(blank()); setSelectedProduct(""); setEditingId(null); setMovementType("in"); setQuantity(""); setOpen(true); }} />} />
     <div className="inventory-stats-grid">{[["Total gold on hand", `${totalGold.toLocaleString("en-PH", { maximumFractionDigits: 3 })} g`], ["Estimated value", estimate === null ? "Rate unavailable" : php(estimate)], ["Silver", `${totalSilver.toLocaleString("en-PH", { maximumFractionDigits: 3 })} g`], ["Gemstones", `${gemstones.toLocaleString("en-PH", { maximumFractionDigits: 3 })} pcs`]].map(([label, value]) => <section key={label} className="inventory-stat"><p className="section-label">{label}</p><p className="inventory-stat-value">{value}</p></section>)}</div>
-    <div className="inventory-filter-row"><SearchBar value={q} onChange={setQ} placeholder="Search material or item…" /><select className={ic + " inventory-category-select"} value={categoryFilter} onChange={e => setCategoryFilter(e.target.value)} aria-label="Filter inventory category"><option value="ALL">All categories</option>{INVENTORY_CATEGORIES.map(c => <option key={c} value={c}>{c[0] + c.slice(1).toLowerCase()}</option>)}</select><label className="inline-flex items-center gap-2 text-sm text-muted-foreground whitespace-nowrap"><input type="checkbox" checked={showLowStock} onChange={e => setShowLowStock(e.target.checked)} /> Show low stock only</label><span className="text-xs text-muted-foreground whitespace-nowrap">{filtered.length.toLocaleString()} movement records</span></div>
+    <div className="inventory-filter-row"><SearchBar value={q} onChange={setQ} placeholder="Search material or item…" /><SelectField className="inventory-category-select" value={categoryFilter} onValueChange={setCategoryFilter} aria-label="Filter inventory category"><SelectOption value="ALL">All categories</SelectOption>{INVENTORY_CATEGORIES.map(c => <SelectOption key={c} value={c}>{c[0] + c.slice(1).toLowerCase()}</SelectOption>)}</SelectField><label className="inline-flex items-center gap-2 text-sm text-muted-foreground whitespace-nowrap"><input type="checkbox" checked={showLowStock} onChange={e => setShowLowStock(e.target.checked)} /> Show low stock only</label><span className="text-xs text-muted-foreground whitespace-nowrap">{filtered.length.toLocaleString()} movement records</span></div>
     {detailsProduct && <Modal title="Edit item details" onClose={() => setDetailsProduct(null)} onSubmit={saveDetails} submitLabel="Save item details" isSubmitting={detailsSaving}>
       <FF label="Item description"><input className={ic} value={itemDescription} onChange={event => setItemDescription(event.target.value)} autoCapitalize="words" onBlur={event => setItemDescription(titleCase(event.currentTarget.value))} maxLength={120} required /></FF>
       <p className="text-sm text-muted-foreground">{detailsProduct.category} · {detailsProduct.unit}. This updates the description across this item's records. Stock quantities, prices, and movement dates stay the same.</p>
@@ -1084,7 +1072,7 @@ function GoldInventoryView({ inventory, goldRate, onAdd, onUpdate, onDelete, isA
             <div className="inventory-stock-actions flex shrink-0 gap-1">{isAdmin && <Button variant="ghost" size="icon" aria-label={`Edit item ${product.itemName}`} title="Edit item details" onClick={() => editDetails(product)}><PenSquare size={16} /></Button>}<Button variant="secondary" size="icon" className="inventory-add-stock" aria-label={`Add stock for ${product.itemName}`} title="Add stock" onClick={() => addMovement(product.key)}><Plus size={16} aria-hidden="true" /></Button>
               {deletableMovements.length > 0 && <Button variant="ghost" size="sm" type="button" className="inventory-stock-delete" aria-label={`Delete stock movement for ${product.itemName}`} onClick={() => {
                 if (product.movements.length === 1) onDelete(deletableMovements[0].id);
-                else setDeleteProductKey(product.key);
+                else { setDeleteMovementId(""); setDeleteProductKey(product.key); }
               }}>Delete</Button>}
             </div>
           </div>
@@ -1108,25 +1096,23 @@ function GoldInventoryView({ inventory, goldRate, onAdd, onUpdate, onDelete, isA
         {expanded.has(product.key) && product.movements.map(e => <TRow key={e.id} onClick={isJobInventoryMovement(e) ? undefined : () => edit(e)}><td className={tdc} colSpan={3}>{fmtDate(e.date)} · <span className="text-primary-text/80">{e.category === "SCRAP" && e.jobCostId ? e.jobCostId : e.referenceId}</span>{e.category === "SCRAP" && <Badge variant="neutral" className="ml-2">{e.goldKarat == null ? "Source karat unknown" : `${e.goldKarat}K source`}</Badge>}</td><td className={tdr}>{e.quantityIn ? `+${e.quantityIn}` : "—"}</td><td className={tdr}>{e.quantityOut ? `-${e.quantityOut}` : "—"}</td><td className={tdr}>{e.quantityLoss || "—"}</td><td className={tdr + " text-primary-text font-semibold"}>{e.balance}</td><td className={tdc}>{isJobInventoryMovement(e) ? <span className="text-xs text-muted-foreground" title="Edit the linked job costing to adjust this movement">From job costing</span> : <div className="table-row-actions"><Button variant="ghost" size="icon" aria-label="Edit inventory entry" type="button" onClick={event => { event.stopPropagation(); edit(e); }} title="Edit"><PenSquare size={16} /></Button><Button variant="ghost" size="icon" className="row-action-delete" aria-label="Delete stock movement" type="button" onClick={event => { event.stopPropagation(); onDelete(e.id); }} title="Delete"><Trash2 size={16} /></Button></div>}</td></TRow>)}
       </Fragment>)}{!visibleProducts.length && <EmptyRow cols={10} />}</tbody>
     </TableWrap></section>
-    {deleteProduct && <Modal title={`Delete a movement for ${titleCase(deleteProduct.itemName)}`} onClose={() => setDeleteProductKey(null)} submitLabel="Continue" onSubmit={event => {
+    {deleteProduct && <Modal title={`Delete a movement for ${titleCase(deleteProduct.itemName)}`} onClose={() => setDeleteProductKey(null)} submitLabel="Continue" submitDisabled={!deleteMovementId} onSubmit={event => {
       event.preventDefault();
-      const id = new FormData(event.currentTarget as HTMLFormElement).get("movement");
-      if (!deleteMovements.some(entry => entry.id === id)) return;
+      if (!deleteMovements.some(entry => entry.id === deleteMovementId)) return;
       setDeleteProductKey(null);
-      onDelete(String(id));
+      onDelete(deleteMovementId);
     }}>
       <FF label="Stock movement">
-        <select aria-label="Stock movement" name="movement" className={ic} defaultValue="" required>
-          <option value="">Select a movement</option>
-          {deleteMovements.map(entry => <option key={entry.id} value={entry.id}>{fmtDate(entry.date)} · {entry.referenceId}</option>)}
-        </select>
+        <SelectField aria-label="Stock movement" value={deleteMovementId} onValueChange={setDeleteMovementId} required placeholder="Select a movement">
+          {deleteMovements.map(entry => <SelectOption key={entry.id} value={entry.id}>{fmtDate(entry.date)} · {entry.referenceId}</SelectOption>)}
+        </SelectField>
       </FF>
     </Modal>}
     {
-      open && <Modal title={editingId ? "Edit inventory entry" : "Add stock change"} onClose={closeModal} onSubmit={submit} submitLabel={editingId ? "Update entry" : "Save entry"} isSubmitting={isSubmitting}>
-        {!editingId && <FF label="Product"><select className={ic + " mb-4"} aria-label="Inventory product" value={selectedProduct} onChange={e => selectProduct(e.target.value)}><option value="">Create a new product</option>{products.map(product => <option key={product.key} value={product.key}>{product.itemName} · {product.category} · {product.unit}</option>)}</select></FF>}
+      open && <Modal title={editingId ? "Edit inventory entry" : "Add stock change"} submitDisabled={form.category === "GOLD" && !form.goldKarat} onClose={closeModal} onSubmit={submit} submitLabel={editingId ? "Update entry" : "Save entry"} isSubmitting={isSubmitting}>
+        {!editingId && <FF label="Product"><SelectField className="mb-4" aria-label="Inventory product" value={selectedProduct} onValueChange={value => selectProduct(value)}><SelectOption value="">Create a new product</SelectOption>{products.map(product => <SelectOption key={product.key} value={product.key}>{product.itemName} · {product.category} · {product.unit}</SelectOption>)}</SelectField></FF>}
         <div className="grid grid-cols-2 gap-4"><FF label="Date"><input type="date" max={todayISO()} className={ic} value={form.date} onChange={e => setForm(f => ({ ...f, date: e.target.value }))} required /></FF><FF label="Reference"><input className={`${ic} read-only-field`} value={form.referenceId} readOnly placeholder="Assigned when saved" /></FF>
-          <FF label="Category"><select disabled={!!selectedProduct} className={ic} value={form.category} onChange={e => { const category = e.target.value; setForm(f => ({ ...f, category, goldKarat: ["GOLD", "SCRAP"].includes(category) ? f.goldKarat : "", unit: INVENTORY_UNITS[category][0] })); }}>{INVENTORY_CATEGORIES.map(c => <option key={c} value={c}>{c[0] + c.slice(1).toLowerCase()}</option>)}</select></FF>{["GOLD", "SCRAP"].includes(form.category) && <FF label="Karat"><select disabled={!!selectedProduct} className={ic} value={form.goldKarat} onChange={e => setForm(f => ({ ...f, goldKarat: e.target.value }))} required={form.category === "GOLD"}><option value="">Select karat</option>{Array.from({ length: 15 }, (_, i) => i + 10).map(karat => <option key={karat} value={karat}>{karat}K</option>)}</select></FF>}<FF label="Unit"><select disabled={!!selectedProduct} className={ic} value={form.unit} onChange={e => setForm(f => ({ ...f, unit: e.target.value }))}>{units.map(u => <option key={u}>{u}</option>)}</select></FF>
+          <FF label="Category"><SelectField aria-label="Category" disabled={!!selectedProduct} value={form.category} onValueChange={value => { const category = value; setForm(f => ({ ...f, category, goldKarat: ["GOLD", "SCRAP"].includes(category) ? f.goldKarat : "", unit: INVENTORY_UNITS[category][0] })); }}>{INVENTORY_CATEGORIES.map(c => <SelectOption key={c} value={c}>{c[0] + c.slice(1).toLowerCase()}</SelectOption>)}</SelectField></FF>{["GOLD", "SCRAP"].includes(form.category) && <FF label="Karat"><SelectField aria-label="Karat" disabled={!!selectedProduct} value={form.goldKarat} onValueChange={value => setForm(f => ({ ...f, goldKarat: value }))} required={form.category === "GOLD"} placeholder={form.category === "GOLD" ? "Select karat" : undefined}>{form.category !== "GOLD" && <SelectOption value="">Select karat</SelectOption>}{Array.from({ length: 15 }, (_, i) => i + 10).map(karat => <SelectOption key={karat} value={karat}>{karat}K</SelectOption>)}</SelectField></FF>}<FF label="Unit"><SelectField aria-label="Unit" disabled={!!selectedProduct} value={form.unit} onValueChange={value => setForm(f => ({ ...f, unit: value }))}>{units.map(u => <SelectOption key={u} value={u}>{u}</SelectOption>)}</SelectField></FF>
           <div className="col-span-2"><FF label="Item Description"><input className={ic} value={form.itemName} onChange={e => setForm(f => ({ ...f, itemName: e.target.value }))} autoCapitalize="words" onBlur={e => { const value = titleCase(e.currentTarget.value); setForm(f => ({ ...f, itemName: value })); }} placeholder="e.g. 18k chain, gemstone, ring box" required /></FF></div>
           <div className="col-span-2 inventory-movement-toggle" role="group" aria-label="Stock movement type">{([{ value: "in", label: "Stock in" }, { value: "out", label: "Stock out" }, { value: "loss", label: "Loss/scrap" }] as const).map(option => <Button key={option.value} type="button" variant={movementType === option.value ? "secondary" : "ghost"} aria-pressed={movementType === option.value} onClick={() => setMovementType(option.value)}>{option.label}</Button>)}</div>
           <FF label={`Quantity (${form.unit})`}><input type="number" min="0.01" step="0.01" className={ic} value={quantity} onChange={e => setQuantity(e.target.value)} required /></FF>{movementType === "in" && <FF label={`Unit Price (₱ / ${form.unit})`}><input type="number" min="0.01" step="0.01" className={ic} value={form.unitPrice} onChange={e => setForm(f => ({ ...f, unitPrice: e.target.value }))} placeholder="Unknown" /><p className="mt-1 text-xs text-muted-foreground">Leave blank if unknown. Unpriced stock is excluded from purchase expenses until a price is entered.</p></FF>}
@@ -1279,14 +1265,11 @@ function InquiriesView({ inquiries, onAdd, onUpdate, onDelete, onStartCosting }:
       </Tabs.List>
       <div className="inquiry-filters">
         <SearchBar value={q} onChange={value => { setQ(value); setPage(1); }} placeholder="Search inquiries…" className="w-full min-w-0" />
-        <Select value={paymentFilter} onValueChange={value => { setPaymentFilter(value); setPage(1); }}>
-          <SelectTrigger aria-label="Filter inquiries by payment" className="inquiry-select"><SelectValue /></SelectTrigger>
-          <SelectContent className="inquiry-select-menu">
-            <SelectItem value="all">All payments</SelectItem>
-            <SelectItem value="paid">Paid</SelectItem>
-            <SelectItem value="unpaid">Unpaid</SelectItem>
-          </SelectContent>
-        </Select>
+        <SelectField value={paymentFilter} onValueChange={value => { setPaymentFilter(value); setPage(1); }} aria-label="Filter inquiries by payment">
+            <SelectOption value="all">All payments</SelectOption>
+            <SelectOption value="paid">Fully paid</SelectOption>
+            <SelectOption value="unpaid">Unpaid</SelectOption>
+          </SelectField>
       </div>
     </div>
     <Tabs.Content value={activeStatus} className="space-y-4">
@@ -1299,7 +1282,7 @@ function InquiriesView({ inquiries, onAdd, onUpdate, onDelete, onStartCosting }:
       <table className="inquiry-table w-full min-w-[760px] text-xs font-sans">
         <thead><tr>
           <SortableHeader label="Client" sortKey="customerName" sort={sort} onSort={toggleSort} />
-          <SortableHeader label="Type" sortKey="category" sort={sort} onSort={toggleSort} />
+          <SortableHeader label="Service type" sortKey="category" sort={sort} onSort={toggleSort} />
           <th scope="col" className={thc}>Contact</th>
           <SortableHeader label="Quote age" sortKey="quoteAge" sort={sort} onSort={toggleSort} />
           <SortableHeader label="Quoted price" sortKey="quotedPrice" sort={sort} onSort={toggleSort} align="right" />
@@ -1321,7 +1304,7 @@ function InquiriesView({ inquiries, onAdd, onUpdate, onDelete, onStartCosting }:
               <td className={tdc + " tabular-nums"}>{inquiryStatus(i) === "Quoted" && age !== null ? `${age} ${age === 1 ? "day" : "days"}` : "—"}</td>
               <td className={tdr}>{php(i.quotedPrice)}</td>
               <td className={tdc}><InquiryPaymentPill paid={i.isFullyPaid} /></td>
-              {showStatus && <td className={tdc}><Badge status={inquiryStatus(i)} /></td>}
+              {showStatus && <td className={tdc}><StatusPill status={inquiryStatus(i)} /></td>}
               <td className={tdc + " text-right"}>{i.status === "Pending" && <div className="flex items-center justify-end gap-1">
                 <Button variant="ghost" size="sm" onClick={() => onStartCosting(i.inquiryId)} className="inquiry-convert text-xs">Convert to job</Button>
                 <div className="table-row-actions">
@@ -1345,7 +1328,7 @@ function InquiriesView({ inquiries, onAdd, onUpdate, onDelete, onStartCosting }:
             <SheetDescription>{selectedInquiry.serviceType ?? selectedInquiry.category} · {recordDayLabel(selectedInquiry.date)}</SheetDescription>
           </SheetHeader>
           <div className="space-y-5 px-1">
-            <div className="flex flex-wrap gap-2"><InquiryPaymentPill paid={selectedInquiry.isFullyPaid} /><Badge status={inquiryStatus(selectedInquiry)} /></div>
+            <div className="flex flex-wrap gap-2"><InquiryPaymentPill paid={selectedInquiry.isFullyPaid} /><StatusPill status={inquiryStatus(selectedInquiry)} /></div>
             <dl className="space-y-4">
               <div><dt className="text-xs text-muted-foreground">Contact</dt><dd className="mt-1 text-sm font-medium">{selectedInquiry.contactInfo || "—"}</dd></div>
               <div><dt className="text-xs text-muted-foreground">Email</dt><dd className="mt-1 break-all text-sm font-medium">{selectedInquiry.email || "—"}</dd></div>
@@ -1358,7 +1341,7 @@ function InquiriesView({ inquiries, onAdd, onUpdate, onDelete, onStartCosting }:
       </SheetContent>
     </Sheet>
     {open && (
-      <Modal title={editingId ? "Edit inquiry" : "Add new inquiry"} onClose={closeModal} onSubmit={submit} submitLabel={editingId ? "Update entry" : "Save entry"} isSubmitting={isSubmitting}>
+      <Modal title={editingId ? "Edit inquiry" : "Add new inquiry"} submitDisabled={!form.category} onClose={closeModal} onSubmit={submit} submitLabel={editingId ? "Update entry" : "Save entry"} isSubmitting={isSubmitting}>
         <div className="grid grid-cols-2 gap-4">
           <FF label="Client name">
             <div className="relative">
@@ -1431,14 +1414,11 @@ function InquiriesView({ inquiries, onAdd, onUpdate, onDelete, onStartCosting }:
           </FF>
           <FF label="Contact Info"><ContactInput className={ic} value={form.contactInfo} onChange={contactInfo => setForm(f => ({ ...f, contactInfo }))} required /></FF>
           <FF label="Email for receipt / pickup"><input type="email" className={ic} value={form.email} onChange={e => setForm(f => ({ ...f, email: e.target.value }))} placeholder="customer@example.com" /></FF>
-          <FF label="Type">
-            <Select value={form.category} onValueChange={category => setForm(f => ({ ...f, category }))} required>
-              <SelectTrigger aria-label="Type" className="inquiry-select"><SelectValue placeholder="Select a type" /></SelectTrigger>
-              <SelectContent className="inquiry-select-menu costing-select-menu">
-                {form.category && !Object.hasOwn(SERVICE_RULES, form.category) && <SelectItem value={form.category}>{form.category} (existing)</SelectItem>}
-                {Object.keys(SERVICE_RULES).map(type => <SelectItem key={type} value={type}>{type}</SelectItem>)}
-              </SelectContent>
-            </Select>
+          <FF label="Service type">
+            <SelectField value={form.category} onValueChange={category => setForm(f => ({ ...f, category }))} required aria-label="Service type" placeholder="Select a service type">
+                {form.category && !Object.hasOwn(SERVICE_RULES, form.category) && <SelectOption value={form.category}>{form.category} (existing)</SelectOption>}
+                {Object.keys(SERVICE_RULES).map(type => <SelectOption key={type} value={type}>{type}</SelectOption>)}
+              </SelectField>
           </FF>
           <FF label="Quoted Price (₱)"><input type="number" min="0" step="0.01" className={ic} value={form.quotedPrice} onChange={e => setForm(f => ({ ...f, quotedPrice: e.target.value }))} placeholder="0.00" required /></FF>
           <label className="flex items-center gap-2 self-end pb-2 text-sm"><input type="checkbox" checked={form.isFullyPaid} onChange={e => setForm(f => ({ ...f, isFullyPaid: e.target.checked }))} /> Fully Paid</label><div className="col-span-2"><FF label="Details / Notes"><textarea className={ic + " h-20 resize-none"} value={form.details} onChange={e => setForm(f => ({ ...f, details: e.target.value }))} placeholder="Describe the customer's request…" /></FF></div>
@@ -1495,13 +1475,13 @@ function ExpensesView({ expenses, onAdd, onUpdate, onDelete, payroll = false }: 
     <div className="space-y-4">
       <ExpensesLedger payroll={payroll} expenses={expenses} onAdd={() => { resetForm(); setEditingId(null); setOpen(true); }} onEdit={entry => { setEditingId(entry.expenseId); setForm({ expDate: entry.expDate, category: entry.category, description: entry.description, amount: String(entry.amount) }); setOpen(true); }} onDelete={onDelete} />
       {open && (
-        <Modal title={payroll ? (editingId ? "Edit payroll payment" : "Record payroll payment") : (editingId ? "Edit expense entry" : "Add expense entry")} onClose={closeModal} onSubmit={submit} submitLabel={editingId ? "Update entry" : "Save entry"} isSubmitting={isSubmitting}>
+        <Modal title={payroll ? (editingId ? "Edit payroll payment" : "Record payroll payment") : (editingId ? "Edit expense entry" : "Add expense entry")} submitDisabled={!payroll && !form.category} onClose={closeModal} onSubmit={submit} submitLabel={editingId ? "Update entry" : "Save entry"} isSubmitting={isSubmitting}>
           <div className="grid grid-cols-2 gap-4">
             <FF label="Date"><input type="date" max={todayISO()} className={ic} value={form.expDate} onChange={e => setForm(f => ({ ...f, expDate: e.target.value }))} required /></FF>
             {!payroll && <FF label="Category">
-              <select className={ic} value={form.category} onChange={e => setForm(f => ({ ...f, category: e.target.value }))} required>
-                <option value="">Select category</option>{[...new Set([...expenseCategories, "Rent", "Staff Salary", "Utilities", ...(form.category ? [form.category] : [])])].map(c => <option key={c} value={c}>{c}</option>)}
-              </select>
+              <SelectField aria-label="Category" value={form.category} onValueChange={value => setForm(f => ({ ...f, category: value }))} required placeholder="Select category">
+                {[...new Set([...expenseCategories, "Rent", "Staff Salary", "Utilities", ...(form.category ? [form.category] : [])])].map(c => <SelectOption key={c} value={c}>{c}</SelectOption>)}
+              </SelectField>
             </FF>}
             <div className="col-span-2"><FF label="Description"><input className={ic} value={form.description} onChange={e => setForm(f => ({ ...f, description: e.target.value }))} autoCapitalize="words" onBlur={e => { const value = titleCase(e.currentTarget.value); setForm(f => ({ ...f, description: value })); }} placeholder={payroll ? "e.g. Payroll for November 16–30" : "Describe the expense"} required /></FF></div>
             <FF label="Amount"><div className="money-input"><span aria-hidden="true">₱</span><input type="number" min="0.01" step="0.01" className={`${ic} pl-8`} value={form.amount} onChange={e => setForm(f => ({ ...f, amount: e.target.value }))} placeholder="0.00" required /></div></FF>
@@ -1517,7 +1497,7 @@ const MONTH_NAMES = ["January", "February", "March", "April", "May", "June", "Ju
 
 function RecordDetails({ title, record, onClose }: { title: string; record: Record<string, unknown> | null; onClose: () => void }) {
   if (!record) return null;
-  const entries = Object.entries(record).filter(([key]) => key !== "id");
+  const entries = Object.entries(record).filter(([key]) => key !== "id" && key !== "empId");
   return <div className="fixed inset-0 z-50 flex items-center justify-center bg-overlay p-4" onMouseDown={onClose}>
     <section role="dialog" aria-modal="true" aria-label={title} onMouseDown={e => e.stopPropagation()} className="w-full max-w-xl max-h-[85vh] overflow-y-auto rounded-2xl border border-border bg-card p-6 shadow-2xl">
       <div className="mb-5 flex items-center justify-between gap-3">
@@ -1526,8 +1506,8 @@ function RecordDetails({ title, record, onClose }: { title: string; record: Reco
       </div>
       <dl className="grid grid-cols-1 gap-3 sm:grid-cols-2">
         {entries.map(([key, value]) => <div key={key} className="rounded-lg bg-muted/50 p-3">
-          <dt className="mb-1 text-xs font-medium section-label text-muted-foreground">{sentenceCase(key.replace(/([A-Z])/g, " $1"))}</dt>
-          <dd className="break-words text-sm font-medium">{/status|role|action/i.test(key) ? <Badge status={String(value ?? "Unknown")} /> : typeof value === "number" && /price|cost|profit|amount|balance|payment/i.test(key) ? php(value) : String(value ?? "—")}</dd>
+          <dt className="mb-1 text-xs font-medium section-label text-muted-foreground">{key === "staffName" ? "Staff" : sentenceCase(key.replace(/([A-Z])/g, " $1"))}</dt>
+          <dd className="break-words text-sm font-medium">{/status/i.test(key) ? <StatusPill status={String(value ?? "Unknown")} /> : key === "invoiceId" ? formatInvoiceNumber(String(value ?? "—")) : /(?:date|deadline)$/i.test(key) ? fmtDate(String(value ?? "")) : typeof value === "number" && /price|cost|profit|amount|balance|payment/i.test(key) ? php(value) : String(value ?? "—")}</dd>
         </div>)}
       </dl>
     </section>
@@ -1607,9 +1587,9 @@ function ProfitAnalysisView({ sales, jobCosts, expenses, onRefresh }: { sales: S
       {invalidRange && <p role="alert" className="text-sm text-danger">The end date must be on or after the start date.</p>}
       <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
         {[
-          { label: "Gross profit", val: php(grossProfit), sub: "Revenue minus job costs", cls: grossProfit < 0 ? "text-danger" : "" },
+          { label: "Gross profit", val: php(grossProfit), sub: "Revenue minus job costs", cls: grossProfit < 0 ? "text-warning" : "" },
           { label: "Total expenses", val: php(totalExp), sub: "Operating expenses", cls: "" },
-          { label: "Net profit", val: php(netProfit), sub: `${pct(netMargin)} net margin`, cls: netProfit < 0 ? "text-danger" : "", primary: true },
+          { label: "Net profit", val: php(netProfit), sub: `${pct(netMargin)} net margin`, cls: netProfit < 0 ? "text-warning" : "", primary: true },
         ].map(k => (
           <section key={k.label} className={cardCls} data-primary={k.primary}>
             <h2 className="report-metric-label">{k.label}</h2>
@@ -1830,7 +1810,7 @@ function ApprovalQueueView({ requestId, onResolved, onPendingCountChange }: { re
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div className="flex min-w-0 gap-3">
             {!requestId && row.status === "PENDING" && <input disabled={busy} aria-label={`Select ${row.entityId}`} type="checkbox" checked={selected.has(row.requestId)} onChange={() => toggleSelection(row.requestId)} className="mt-1" />}
-            <div><div className="flex flex-wrap items-center gap-2"><Badge variant={row.action === "DELETE" ? "danger" : "neutral"}>{sentenceCase(row.action)}</Badge><h2 className="font-medium">{sentenceCase(String(row.entityType))} · {row.entityId}</h2><Badge status={row.status}>{sentenceCase(row.status)}</Badge></div>
+            <div><div className="flex flex-wrap items-center gap-2"><Badge variant={row.action === "DELETE" ? "danger" : "neutral"}>{sentenceCase(row.action)}</Badge><h2 className="font-medium">{sentenceCase(String(row.entityType))} · {formatInvoiceNumber(String(row.entityId))}</h2><Badge status={row.status}>{sentenceCase(row.status)}</Badge></div>
               <div className="mt-3 flex items-center gap-2 text-xs text-muted-foreground"><span className="approval-avatar" aria-hidden="true">{requester.slice(0, 1).toUpperCase()}</span><span>{requester}</span><span aria-hidden="true">·</span><time dateTime={row.createdAt} title={new Date(row.createdAt).toLocaleString("en-PH")}>{relativeTime(row.createdAt)}</time></div></div>
           </div>
           {row.status === "PENDING" && <div className="flex gap-2"><Button variant="secondary" type="button" disabled={busy} onClick={() => { setRejecting(row); setRejectReason(""); }} className="text-sm">Reject</Button><Button variant="primary" type="button" disabled={busy} onClick={() => void resolve(row, "approve")} className="text-sm">Approve</Button></div>}
@@ -1878,8 +1858,8 @@ function AuditLogsView() {
   };
   const users = [...new Map(rows.map(row => [
     String(row.actorEmpId ?? row.actorName ?? "Unknown user"),
-    row.actorEmpId ? `${row.actorEmpId} · ${row.actorName ?? "Unknown user"}` : String(row.actorName ?? "Unknown user"),
-  ])).entries()].sort(([a], [b]) => a.localeCompare(b, "en", { numeric: true }));
+    String(row.actorName ?? "Unknown staff"),
+  ])).entries()].sort(([, a], [, b]) => a.localeCompare(b));
   const roles = [...new Set(rows.map(row => String(row.actorRole ?? "Unknown")))].sort();
   const actions = [...new Set(rows.map(row => actionLabel(String(row.action ?? ""))))].sort();
   const recordTypes = [...new Set(rows.map(row => String(row.entityType ?? "Other")))].sort();
@@ -1898,7 +1878,7 @@ function AuditLogsView() {
     const after = details.after && typeof details.after === "object" ? details.after : details.body && typeof details.body === "object" ? details.body : {};
     const keys = [...new Set([...Object.keys(before), ...Object.keys(after)])].filter(key => JSON.stringify(before[key]) !== JSON.stringify(after[key]) && !["id", "createdAt", "updatedAt", "deletedAt"].includes(key));
     return <div className="mt-2 overflow-x-auto rounded-lg border border-border"><table className="w-full text-xs"><thead><tr><th className={thc}>Field</th><th className={thc}>Before</th><th className={thc}>After</th></tr></thead><tbody>
-      {keys.map(key => <tr key={key} className="border-t border-border"><th scope="row" className="px-3 py-2 text-left font-medium">{approvalFieldLabel(key)}</th><td className="px-3 py-2 text-danger">{approvalValue(before[key], key)}</td><td className="px-3 py-2 text-success">{approvalValue(after[key], key)}</td></tr>)}
+      {keys.map(key => <tr key={key} className="border-t border-border"><th scope="row" className="px-3 py-2 text-left font-medium">{approvalFieldLabel(key)}</th><td className="px-3 py-2 text-muted-foreground">{approvalValue(before[key], key)}</td><td className="px-3 py-2 text-success">{approvalValue(after[key], key)}</td></tr>)}
       {!keys.length && <tr><td colSpan={3} className="px-3 py-4 text-muted-foreground">{details.before === undefined ? "No previous values were recorded for this event." : "No field changes were recorded."}</td></tr>}
     </tbody></table></div>;
   };
@@ -1906,14 +1886,14 @@ function AuditLogsView() {
     <PageHeader title="Audit logs" description="Recent sign-ins, changes, archive requests, and Admin decisions." action={<Button variant="secondary" onClick={load}>Refresh</Button>} />
     {error && <p className="rounded-lg bg-danger-tint p-3 text-sm text-danger">{error}</p>}
     <div className="audit-filter-toolbar rounded-xl border border-border bg-card p-3">
-      <label className="audit-filter-field"><span>Staff ID</span><select className={ic} aria-label="Filter by Staff ID" value={userFilter} onChange={event => { setUserFilter(event.target.value); setPage(1); }}><option value="All">All users</option>{users.map(([id, label]) => <option key={id} value={id}>{label}</option>)}</select></label>
-      <label className="audit-filter-field"><span>Role</span><select className={ic} aria-label="Filter by role" value={roleFilter} onChange={event => { setRoleFilter(event.target.value); setPage(1); }}><option value="All">All roles</option>{roles.map(role => <option key={role}>{role}</option>)}</select></label>
-      <label className="audit-filter-field"><span>Action type</span><select className={ic} aria-label="Filter by action type" value={actionFilter} onChange={event => { setActionFilter(event.target.value); setPage(1); }}><option value="All">All actions</option>{actions.map(action => <option key={action}>{action}</option>)}</select></label>
-      <label className="audit-filter-field"><span>Record type</span><select className={ic} aria-label="Filter by record type" value={recordFilter} onChange={event => { setRecordFilter(event.target.value); setPage(1); }}><option value="All">All record types</option>{recordTypes.map(type => <option key={type} value={type}>{recordNames[type] ?? sentenceCase(type)}</option>)}</select></label>
+      <div className="audit-filter-field"><span>Staff</span><SelectField aria-label="Filter by Staff" value={userFilter} onValueChange={value => { setUserFilter(value); setPage(1); }}><SelectOption value="All">All staff</SelectOption>{users.map(([id, label]) => <SelectOption key={id} value={id}>{label}</SelectOption>)}</SelectField></div>
+      <div className="audit-filter-field"><span>Role</span><SelectField aria-label="Filter by role" value={roleFilter} onValueChange={value => { setRoleFilter(value); setPage(1); }}><SelectOption value="All">All roles</SelectOption>{roles.map(role => <SelectOption key={role} value={role}>{role}</SelectOption>)}</SelectField></div>
+      <div className="audit-filter-field"><span>Action type</span><SelectField aria-label="Filter by action type" value={actionFilter} onValueChange={value => { setActionFilter(value); setPage(1); }}><SelectOption value="All">All actions</SelectOption>{actions.map(action => <SelectOption key={action} value={action}>{action}</SelectOption>)}</SelectField></div>
+      <div className="audit-filter-field"><span>Record type</span><SelectField aria-label="Filter by record type" value={recordFilter} onValueChange={value => { setRecordFilter(value); setPage(1); }}><SelectOption value="All">All record types</SelectOption>{recordTypes.map(type => <SelectOption key={type} value={type}>{recordNames[type] ?? sentenceCase(type)}</SelectOption>)}</SelectField></div>
       <div className="audit-filter-date"><span>Date range</span><DateRangePicker startDate={startDate} endDate={endDate} onChange={(start, end) => { setStartDate(start); setEndDate(end); setPage(1); }} label="Audit date range" /></div>
       <label className="audit-filter-auth"><input type="checkbox" checked={showAuthEvents} onChange={event => { setShowAuthEvents(event.target.checked); setPage(1); }} />Show auth events</label>
     </div>
-    <div className="overflow-x-auto rounded-xl border border-border"><table className="w-full min-w-[850px] text-sm font-sans"><thead className="sticky top-0 z-10"><tr>{["When", "Staff ID", "Role", "Action", "Record"].map(label => <th key={label} className={thc}>{label}</th>)}</tr></thead><tbody>
+    <div className="overflow-x-auto rounded-xl border border-border"><table className="w-full min-w-[850px] text-sm font-sans"><thead className="sticky top-0 z-10"><tr>{["When", "Staff", "Role", "Action", "Record"].map(label => <th key={label} className={thc}>{label}</th>)}</tr></thead><tbody>
       {visible.map(row => {
         const action = String(row.action ?? "");
         const type = String(row.entityType ?? "");
@@ -1929,14 +1909,14 @@ function AuditLogsView() {
         const expandedRow = expanded.has(row.logId);
         return <Fragment key={row.logId}><TRow onClick={() => toggleExpanded(row.logId)}>
           <td className={tdc}><time dateTime={row.createdAt} title={new Date(row.createdAt).toLocaleString("en-PH", { dateStyle: "medium", timeStyle: "medium" })}>{relativeTime(row.createdAt)}</time></td>
-          <td className={tdc + " font-medium"}><span className="block font-mono">{row.actorEmpId || "—"}</span><span className="text-xs text-muted-foreground">{row.actorName || "Unknown user"}</span></td><td className={tdc}><Badge variant="neutral" status={sentenceCase(String(row.actorRole ?? "Unknown"))} /></td>
+          <td className={tdc + " font-medium"}>{row.actorName || "Unknown staff"}</td><td className={tdc}><Badge variant="neutral" status={sentenceCase(String(row.actorRole ?? "Unknown"))} /></td>
           <td className={tdc}><Badge variant={actionVariant(action)} status={actionLabel(action)} /></td>
           <td className={tdc}><button type="button" aria-expanded={expandedRow} onClick={event => { event.stopPropagation(); toggleExpanded(row.logId); }} className="inline-flex items-center gap-2 text-sm text-primary hover:underline"><Icon size={14} aria-hidden="true" />{recordLabel}</button></td>
         </TRow>{expandedRow && <tr className="bg-muted/20"><td colSpan={5} className="px-4 pb-4"><div className="text-xs text-muted-foreground">{row.details?.path ?? "System event"}{row.details?.statusCode ? ` · HTTP ${row.details.statusCode}` : ""}</div>{renderDiff(row)}</td></tr>}</Fragment>;
       })}
       {!visible.length && !error && <EmptyRow cols={5} />}
     </tbody></table></div>
-    <div className="expense-pagination"><p>{filtered.length ? `${(currentPage - 1) * pageSize + 1}–${Math.min(currentPage * pageSize, filtered.length)} of ${filtered.length} events` : "0 events"}</p><label>Rows per page <select aria-label="Audit rows per page" value={pageSize} onChange={event => { setPageSize(Number(event.target.value)); setPage(1); }}>{[10, 25, 50, 100].map(size => <option key={size} value={size}>{size}</option>)}</select></label><Button variant="secondary" disabled={currentPage <= 1} onClick={() => setPage(currentPage - 1)}>Previous</Button><span>Page {currentPage} of {pages}</span><Button variant="secondary" disabled={currentPage >= pages} onClick={() => setPage(currentPage + 1)}>Next</Button></div>
+    <div className="expense-pagination"><p>{filtered.length ? `${(currentPage - 1) * pageSize + 1}–${Math.min(currentPage * pageSize, filtered.length)} of ${filtered.length} events` : "0 events"}</p><div className="pagination-size">Rows per page <SelectField aria-label="Audit rows per page" value={pageSize} onValueChange={value => { setPageSize(Number(value)); setPage(1); }}>{[10, 25, 50, 100].map(size => <SelectOption key={size} value={size}>{size}</SelectOption>)}</SelectField></div><Button variant="secondary" disabled={currentPage <= 1} onClick={() => setPage(currentPage - 1)}>Previous</Button><span>Page {currentPage} of {pages}</span><Button variant="secondary" disabled={currentPage >= pages} onClick={() => setPage(currentPage + 1)}>Next</Button></div>
   </div>;
 }
 
@@ -2146,7 +2126,7 @@ function AppContent() {
   const totalExp = visibleExpenses.reduce((a, e) => a + e.amount, 0);
   const netProfit = totalRev - totalCost - totalExp;
   const netMargin = totalRev > 0 ? (netProfit / totalRev) * 100 : 0;
-  const today = new Date().toLocaleDateString("en-PH", { month: "short", day: "numeric", year: "numeric" });
+  const today = fmtDate(new Date().toISOString());
 
   const TAB_LABELS: Record<Tab, string> = {
     DASHBOARD: "Dashboard", DAILY_SALES: "Sales", JOB_COSTING: "Jobs",
@@ -2172,7 +2152,7 @@ function AppContent() {
       className="sidebar-nav-item">
       <Icon size={18} className="shrink-0" aria-hidden="true" />
       {!sidebarCollapsed && <span>{TAB_LABELS[destination]}</span>}
-      {count > 0 && <span className="approval-nav-badge" data-review={destination !== "APPROVALS" || undefined} aria-hidden="true">{count}</span>}
+      {count > 0 && <span className="approval-nav-badge" aria-hidden="true">{count}</span>}
     </Link></Button>;
   };
 

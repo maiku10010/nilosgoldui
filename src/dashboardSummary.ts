@@ -1,5 +1,5 @@
 export type DashboardSale = { invoiceId: string; date: string; status: string; price: number; payment: number; payments?: { amount: number; paidAt: string | null }[] };
-export type DashboardJob = { jobCostId: string; invoiceId: string; jobDate?: string; clientName: string; status: string; totalCost: number; sellingPrice: number; profit: number; sale?: { serviceType: string; date?: string } };
+export type DashboardJob = { jobCostId: string; invoiceId: string; jobDate?: string; serviceType?: string; clientName: string; status: string; totalCost: number; sellingPrice: number; profit: number; sale?: { serviceType: string; date?: string } };
 type Expense = { expDate: string; amount: number };
 const dateKey = (year: number, month: number, day: number) => `${year}-${String(month + 1).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
 export function daysOpen(startDate: string | undefined, now = new Date()): number | null {

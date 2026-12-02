@@ -33,17 +33,6 @@
 .payroll-summary::-webkit-details-marker { display: none; }
 .payroll-summary:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
 .payroll-employee[open] .payroll-summary { background: color-mix(in oklch, var(--muted) 50%, var(--card)); border-end-start-radius: 0; border-end-end-radius: 0; }
-.payroll-status {
-  justify-self: start;
-  border-radius: 999px;
-  padding: .25rem .625rem;
-  font-size: .75rem;
-  font-weight: 600;
-  color: var(--muted-foreground);
-  background: var(--muted);
-}
-.payroll-status[data-status="Paid"] { color: var(--success); background: color-mix(in oklch, var(--success) 13%, transparent); }
-.payroll-status[data-status="Cash Advance"] { color: var(--warning); background: color-mix(in oklch, var(--warning) 14%, transparent); }
 .payroll-net { text-align: right; font-size: 1rem; font-weight: 650; line-height: 1.35; }
 .payroll-disclosure {
   display: grid;
@@ -101,7 +90,7 @@
 @media (max-width: 44rem) {
   .payroll-details { grid-template-columns: minmax(0, 1fr); }
   .payroll-summary { grid-template-columns: minmax(0, 1fr) auto auto; gap: .375rem .625rem; }
-  .payroll-status { grid-row: 2; }
+  .payroll-summary > .status-pill { grid-row: 2; }
   .payroll-net, .payroll-disclosure { grid-row: 1 / span 2; }
   .payroll-net { grid-column: 2; }
   .payroll-disclosure { grid-column: 3; }

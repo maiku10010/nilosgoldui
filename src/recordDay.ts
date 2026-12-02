@@ -1,7 +1,8 @@
 /** Date-only records keep their date; timestamps use the workshop's Manila time. */
 export function recordDay(value?: string): string {
   if (!value) return '';
-  if (/^\d{4}-\d{2}-\d{2}$/.test(value)) return value;
+  const dateOnly = /^(\d{4})-(\d{1,2})-(\d{1,2})$/.exec(value);
+  if (dateOnly) return [dateOnly[1], dateOnly[2].padStart(2, "0"), dateOnly[3].padStart(2, "0")].join("-");
   const date = new Date(value);
   if (!Number.isFinite(date.getTime())) return '';
   const parts = new Intl.DateTimeFormat('en-US', { timeZone: 'Asia/Manila', year: 'numeric', month: '2-digit', day: '2-digit' }).formatToParts(date);

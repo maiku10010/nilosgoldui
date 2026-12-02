@@ -1,15 +1,18 @@
+import { formatInvoiceNumber } from "../../invoiceNumber";
+import { SelectField, SelectOption } from "./ui/select";
 import { useSearchText, useViewParam } from "../viewState";
 import { Fragment, useMemo, useState } from "react";
 import { recordDay, recordDayLabel } from "../../recordDay";
 import { ArrowUpDown, ChevronDown, ChevronRight, ChevronUp, PenSquare, Search, Trash2 } from "lucide-react";
 import { Button } from "./ui/button";
+import { StatusPill } from "./StatusPill";
 import { Badge } from "./ui/badge";
 import { Tooltip, TooltipContent, TooltipTrigger } from "./ui/tooltip";
 import { jobId, jobType, selectJobs, type JobFilter, type JobSortKey, type JobTableRecord } from "../../jobsTable";
 
 const currency = (value: number) => new Intl.NumberFormat("en-PH", { style: "currency", currency: "PHP" }).format(value);
 const columns: { label: string; key: JobSortKey; numeric?: boolean }[] = [
-  { label: "Job ID", key: "jobId" }, { label: "Client", key: "clientName" }, { label: "Type", key: "type" }, { label: "Staff ID", key: "empId" },
+  { label: "Job ID", key: "jobId" }, { label: "Client", key: "clientName" }, { label: "Service type", key: "type" }, { label: "Staff", key: "staffName" },
   { label: "Selling price", key: "sellingPrice", numeric: true }, { label: "Total cost", key: "totalCost", numeric: true },
   { label: "Profit", key: "profit", numeric: true }, { label: "Margin", key: "marginPct", numeric: true }, { label: "Status", key: "status" },
 ];
@@ -51,15 +54,15 @@ export function JobsTable<T extends JobTableRecord>({ jobs, onEdit, onDelete, on
         </button>)}
       </div>
       <div className="jobs-filter-controls">
-        <label className="jobs-type-select"><span>Type:</span>
-          <select aria-label="Filter jobs by type" value={typeFilter} onChange={event => { setTypeFilter(event.target.value); setPage(1); }}>
-            <option value="all">All</option>
-            {typeFilters.map(type => <option key={type} value={type}>{type}</option>)}
-          </select>
-        </label>
+        <div className="jobs-type-select">
+          <SelectField aria-label="Filter jobs by service type" value={typeFilter} onValueChange={value => { setTypeFilter(value); setPage(1); }}>
+            <SelectOption value="all">All service types</SelectOption>
+            {typeFilters.map(type => <SelectOption key={type} value={type}>{type}</SelectOption>)}
+          </SelectField>
+        </div>
         <div className="relative jobs-search">
           <Search size={16} aria-hidden="true" className="pointer-events-none absolute left-3 top-2.5 text-muted-foreground" />
-          <input aria-label="Search jobs" placeholder="Search jobs or Staff ID…" value={query}
+          <input aria-label="Search jobs" placeholder="Search jobs or staff…" value={query}
             onChange={event => { setQuery(event.target.value); setPage(1); }}
             className="h-9 w-72 rounded-md border border-border bg-card pl-9 pr-3 text-sm focus:outline-none focus:ring-2 focus:ring-ring" />
         </div>
@@ -93,12 +96,12 @@ export function JobsTable<T extends JobTableRecord>({ jobs, onEdit, onDelete, on
               </div></td>
               <td><span className="block truncate font-medium" title={job.clientName}>{job.clientName}</span></td>
               <td>{jobType(job)}</td>
-              <td><span className="block font-mono">{job.empId || "—"}</span>{job.staffName && <span className="block truncate text-muted-foreground" title={job.staffName}>{job.staffName}</span>}</td>
+              <td>{job.staffName || "—"}</td>
               <td className="text-right">{currency(job.sellingPrice)}</td>
               <td className="text-right"><Cost value={job.totalCost} /></td>
-              <td className={`text-right ${job.profit < 0 ? "text-danger" : "text-success"}`}>{currency(job.profit)}</td>
-              <td className="text-right">{job.totalCost === 0 ? <span className="text-muted-foreground">—</span> : <Badge variant={job.marginPct >= 50 ? "success" : job.marginPct >= 25 ? "warning" : "danger"}>{job.marginPct.toFixed(2)}%</Badge>}</td>
-              <td><Badge status={job.status} className="min-w-24 whitespace-nowrap" /></td>
+              <td className={`text-right ${job.profit < 0 ? "text-warning" : "text-success"}`}>{currency(job.profit)}</td>
+              <td className="text-right">{job.totalCost === 0 ? <span className="text-muted-foreground">—</span> : <Badge variant={job.marginPct >= 50 ? "success" : job.marginPct >= 25 ? "warning" : "neutral"}>{job.marginPct.toFixed(2)}%</Badge>}</td>
+              <td><StatusPill status={job.status} /></td>
               <td><div className="flex items-center gap-1">
                 <div className="table-row-actions"><Tooltip><TooltipTrigger asChild><Button variant="ghost" size="icon" aria-label={`Edit job ${id}`} onClick={() => onEdit(job)}><PenSquare size={16} /></Button></TooltipTrigger><TooltipContent>Edit job</TooltipContent></Tooltip>
                 <Tooltip><TooltipTrigger asChild><Button variant="ghost" size="icon" className="row-action-delete" aria-label={`Delete job ${id}`} onClick={() => onDelete(job)}><Trash2 size={16} /></Button></TooltipTrigger><TooltipContent>Delete job</TooltipContent></Tooltip></div>
@@ -113,7 +116,7 @@ export function JobsTable<T extends JobTableRecord>({ jobs, onEdit, onDelete, on
                 <div className="jobs-breakdown-grid">
                   <section><h3>Materials</h3><dl><div><dt>Gold used</dt><dd>{job.goldUsed === 0 ? <span className="text-muted-foreground">—</span> : `${job.goldUsed.toFixed(2)} g`}</dd></div><div><dt>Gold scrap</dt><dd>{!job.goldScrap ? <span className="text-muted-foreground">—</span> : `${job.goldScrap.toFixed(2)} g`}</dd></div><div><dt>Gold price / g</dt><dd><Cost value={job.goldCostPerG} /></dd></div><div><dt>Gold cost</dt><dd><Cost value={job.goldCost} /></dd></div></dl></section>
                   <section><h3>Labor &amp; stone</h3><dl><div><dt>Labor</dt><dd><Cost value={job.laborCost} /></dd></div><div><dt>Stone</dt><dd><Cost value={job.stoneCost} /></dd></div><div><dt>Labor &amp; stone total</dt><dd><Cost value={job.laborCost + (job.stoneCost ?? 0)} /></dd></div></dl></section>
-                  <section><h3>Pricing</h3><dl><div><dt>Selling price</dt><dd>{currency(job.sellingPrice)}</dd></div><div><dt>Total cost</dt><dd><Cost value={job.totalCost} /></dd></div><div><dt>Profit</dt><dd className={job.profit < 0 ? "text-danger" : "text-success"}>{currency(job.profit)}</dd></div><div><dt>Margin</dt><dd>{job.totalCost === 0 ? <span className="text-muted-foreground">—</span> : <Badge variant={job.marginPct >= 50 ? "success" : job.marginPct >= 25 ? "warning" : "danger"}>{job.marginPct.toFixed(2)}%</Badge>}</dd></div></dl></section>
+                  <section><h3>Pricing</h3><dl><div><dt>Selling price</dt><dd>{currency(job.sellingPrice)}</dd></div><div><dt>Total cost</dt><dd><Cost value={job.totalCost} /></dd></div><div><dt>Profit</dt><dd className={job.profit < 0 ? "text-warning" : "text-success"}>{currency(job.profit)}</dd></div><div><dt>Margin</dt><dd>{job.totalCost === 0 ? <span className="text-muted-foreground">—</span> : <Badge variant={job.marginPct >= 50 ? "success" : job.marginPct >= 25 ? "warning" : "neutral"}>{job.marginPct.toFixed(2)}%</Badge>}</dd></div></dl></section>
                 </div>
                 {job.status === "Approved" && <Button variant="secondary" className="mt-4" onClick={() => onFinish(job)}>Finish sale</Button>}
               </section>
@@ -125,7 +128,7 @@ export function JobsTable<T extends JobTableRecord>({ jobs, onEdit, onDelete, on
     <div className="jobs-pagination flex items-center justify-between gap-4 text-xs text-muted-foreground">
       <p role="status" aria-live="polite">{result.total ? `${result.start + 1}–${result.start + result.rows.length} of ${result.total} jobs` : "0 jobs"}</p>
       <div className="flex items-center gap-4">
-        <label className="flex items-center gap-2 text-xs">Rows per page<select value={pageSize} onChange={event => { setPageSize(Number(event.target.value)); setPage(1); }} className="h-9 rounded-md border border-border bg-card px-2 text-xs focus:outline-none focus:ring-2 focus:ring-ring">{[10, 25, 50].map(size => <option key={size}>{size}</option>)}</select></label>
+        <div className="flex items-center gap-2 text-xs">Rows per page<SelectField aria-label="Rows per page" value={pageSize} onValueChange={value => { setPageSize(Number(value)); setPage(1); }}>{[10, 25, 50].map(size => <SelectOption key={size} value={size}>{size}</SelectOption>)}</SelectField></div>
         <nav aria-label="Jobs pagination" className="flex items-center gap-2">
           <Button variant="secondary" size="sm" disabled={result.page === 1} onClick={() => setPage(result.page - 1)}>Previous</Button>
           <span>Page {result.page} of {result.pageCount}</span>

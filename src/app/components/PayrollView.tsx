@@ -1,3 +1,7 @@
+import { formatInvoiceNumber } from "../../invoiceNumber";
+import { recordDayLabel } from "../../recordDay";
+import { StatusPill } from "./StatusPill";
+import { SelectField, SelectOption } from "./ui/select";
 import { useViewParam } from "../viewState";
 import { ArrowLeft, ChevronDown, ReceiptText } from "lucide-react";
 import { useEffect, useState, type FormEvent, type ReactNode } from "react";
@@ -74,14 +78,14 @@ export function PayrollView({ baseUrl, apiFetch, legacy, onExpenseChange }: {
     {showLegacy ? legacy : <>
       <div className="payroll-period">
         <label className="grid gap-1 text-sm">Month
-          <select className={field} value={monthNumber} onChange={event => { setLoading(true); setMonth(`${year}-${event.target.value.padStart(2, "0")}`); }}>
-            {Array.from({ length: 12 }, (_, index) => <option key={index} value={index + 1}>{new Date(2000, index, 1).toLocaleString("en-PH", { month: "long" })}</option>)}
-          </select>
+          <SelectField aria-label="Month" value={monthNumber} onValueChange={value => { setLoading(true); setMonth(`${year}-${value.padStart(2, "0")}`); }}>
+            {Array.from({ length: 12 }, (_, index) => <SelectOption key={index} value={index + 1}>{new Date(2000, index, 1).toLocaleString("en-PH", { month: "long" })}</SelectOption>)}
+          </SelectField>
         </label>
         <label className="grid gap-1 text-sm">Year
-          <select className={field} value={year} onChange={event => { setLoading(true); setMonth(`${event.target.value}-${month.slice(5)}`); }}>
-            {Array.from({ length: 30 }, (_, index) => currentYear + 1 - index).map(value => <option key={value}>{value}</option>)}
-          </select>
+          <SelectField aria-label="Year" value={year} onValueChange={value => { setLoading(true); setMonth(`${value}-${month.slice(5)}`); }}>
+            {Array.from({ length: 30 }, (_, index) => currentYear + 1 - index).map(value => <SelectOption key={value} value={value}>{value}</SelectOption>)}
+          </SelectField>
         </label>
       </div>
       {loading && <p role="status" className="sr-only">{records.length ? "Updating payroll records" : "Loading payroll records"}</p>}
@@ -164,9 +168,9 @@ function PayrollEmployee({ record, month, save }: {
     <summary className="payroll-summary">
       <span className="min-w-0">
         <span className="block break-words font-semibold">{record.empName}</span>
-        <span className="block text-xs text-muted-foreground">{record.empId} · {record.dailyRate != null ? "Daily rate" : "Sales labor"}</span>
+        <span className="block text-xs text-muted-foreground">{record.dailyRate != null ? "Daily rate" : "Sales labor"}</span>
       </span>
-      <span className="payroll-status" data-status={record.status}>{record.status}</span>
+      <StatusPill status={record.status} />
       <span className="payroll-net tabular-nums">
         <span className="block text-xs font-normal text-muted-foreground">Net payable</span>
         {money.format(Number(record.net))}
@@ -187,10 +191,10 @@ function PayrollEmployee({ record, month, save }: {
         <h3 className="payroll-heading">Pay basis</h3>
         <fieldset disabled={pending || savingBasis || record.status === "Paid"} className="payroll-form-fields">
           <label className="grid gap-1 text-sm">Pay basis
-            <select className={field} value={daily ? "daily" : "sales"} onChange={event => { setDaily(event.target.value === "daily"); setBasisError(""); }}>
-              <option value="sales">Sales labor</option>
-              <option value="daily">Daily rate</option>
-            </select>
+            <SelectField aria-label="Pay basis" value={daily ? "daily" : "sales"} onValueChange={value => { setDaily(value === "daily"); setBasisError(""); }}>
+              <SelectOption value="sales">Sales labor</SelectOption>
+              <SelectOption value="daily">Daily rate</SelectOption>
+            </SelectField>
           </label>
           {daily && <>
             <label className="grid gap-1 text-sm">Daily rate
@@ -210,7 +214,7 @@ function PayrollEmployee({ record, month, save }: {
       {record.dailyRate != null && <p className="text-sm text-muted-foreground">{money.format(Number(record.dailyRate))} per day × {record.daysWorked} days worked</p>}
       {record.jobs.length ? <ul className="payroll-entries text-sm" aria-label="Assigned sales">
         {record.jobs.map(job => <li key={job.invoiceId} className="flex justify-between gap-3 py-2">
-          <div><div>{job.itemName}</div><div className="text-xs text-muted-foreground">{job.invoiceId} · {job.date}</div></div>
+          <div><div>{job.itemName}</div><div className="text-xs text-muted-foreground">{formatInvoiceNumber(job.invoiceId)} · {recordDayLabel(job.date)}</div></div>
           <div className="shrink-0 text-right tabular-nums">{money.format(Number(job.laborCost))}{Number(job.commission) > 0 && <div className="text-xs text-muted-foreground">Commission {money.format(Number(job.commission))}</div>}</div>
         </li>)}
       </ul> : <p className="text-sm text-muted-foreground">No assigned sales this month.</p>}
@@ -223,9 +227,9 @@ function PayrollEmployee({ record, month, save }: {
         <h3 className="payroll-heading">Payment</h3>
         <fieldset disabled={pending || savingBasis} className="payroll-form-fields">
           <label className="grid gap-1 text-sm">Payroll status
-            <select className={field} value={status} onChange={event => setStatus(event.target.value as Status)}>
-              {statuses.map(value => <option key={value}>{value}</option>)}
-            </select>
+            <SelectField aria-label="Status" value={status} onValueChange={value => setStatus(value as Status)}>
+              {statuses.map(value => <SelectOption key={value} value={value}>{value}</SelectOption>)}
+            </SelectField>
           </label>
           {advanceSelected && <>
             <label className="grid gap-1 text-sm">Advance amount
