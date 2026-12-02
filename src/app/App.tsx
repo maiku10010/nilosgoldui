@@ -141,7 +141,6 @@ function InquiryPaymentPill({ paid }: { paid: boolean }) {
   return <PaymentPill outstanding={!paid} status={paid ? "Fully paid" : "Unpaid"} />;
 }
 
-const selectedStatus = (sale: Sale, jobCosts: JobCost[]) => sale.jobStatus ?? jobCosts.find(job => job.jobCostId === sale.jobCostId || job.invoiceId === sale.invoiceId)?.status ?? "Finished";
 const normalizeJobCost = (row: any): JobCost => {
   const sellingPrice = roundTwo(row.sellingPrice ?? row.sales?.price ?? row.sale?.price);
   const sale = row.sales ?? row.sale;
@@ -449,8 +448,10 @@ function DailySalesView({ sales, jobCosts, onUpdate, onDelete, onJobs, isAdmin }
   const [endDate, setEndDate] = useState("");
   const [typeFilter, setTypeFilter] = useState("All");
   const [page, setPage] = useState(1);
-  const [pageSize, setPageSize] = useState(25);
-  const [selectedSale, setSelectedSale] = useState<Sale | null>(null);
+  const [pageSize, setPageSize] = useState(50);
+  const [unpaidOnly, setUnpaidOnly] = useState(false);
+  const [selectedInvoice, setSelectedInvoice] = useState<string | null>(null);
+  const tableScroll = useRef<HTMLDivElement>(null);
   const [updatingStatus, setUpdatingStatus] = useState<string | null>(null);
   const changeJobStatus = async (sale: Sale, jobStatus: string) => {
     if (updatingStatus) return;
@@ -464,7 +465,6 @@ function DailySalesView({ sales, jobCosts, onUpdate, onDelete, onJobs, isAdmin }
       if (!response.ok) throw new Error(saved.error ?? "Job status could not be updated.");
       const updated = normalizeSale(saved);
       onUpdate(updated);
-      setSelectedSale(current => current?.invoiceId === updated.invoiceId ? updated : current);
     } catch (error: any) { alert(error.message ?? "Job status could not be updated."); }
     finally { setUpdatingStatus(null); }
   };
@@ -478,7 +478,6 @@ function DailySalesView({ sales, jobCosts, onUpdate, onDelete, onJobs, isAdmin }
   const [staff, setStaff] = useState<{ empId: string; empName: string }[]>([]);
   const [staffError, setStaffError] = useState(false);
   useEffect(() => {
-    if (!open) return;
     const controller = new AbortController();
     setStaffError(false);
     apiFetch(`${BASE_URL}/job-cost/staff`, { signal: controller.signal }).then(async response => {
@@ -486,7 +485,7 @@ function DailySalesView({ sales, jobCosts, onUpdate, onDelete, onJobs, isAdmin }
       setStaff(await response.json());
     }).catch(() => { if (!controller.signal.aborted) setStaffError(true); });
     return () => controller.abort();
-  }, [open]);
+  }, []);
   const editingLoyverse = editingId?.startsWith("LV-") === true;
   const paymentSummary = salePaymentSummary(form.price, form.payment);
   const [lastUpdate, setLastUpdate] = useState<{ actorRole: string; createdAt: string } | null>(null);
@@ -506,32 +505,50 @@ function DailySalesView({ sales, jobCosts, onUpdate, onDelete, onJobs, isAdmin }
   }, [open, editingId]);
 
   const salesWithStaff = useMemo(() => {
-    const staffByJob = new Map(jobCosts.map(job => [job.jobCostId, job.empId]));
-    const staffByInvoice = new Map(jobCosts.map(job => [job.invoiceId, job.empId]));
-    return sales.map(sale => ({
-      ...sale,
-      staffId: sale.empId ?? staffByJob.get(sale.jobCostId ?? "") ?? staffByInvoice.get(sale.invoiceId) ?? "",
-      jobStatusSort: pickupLabel(selectedStatus(sale, jobCosts)),
-      paymentStatusSort: paymentStatus(sale.price, sale.payment),
-    }));
-  }, [sales, jobCosts]);
+    const staffNames = new Map(staff.map(person => [person.empId, person.empName]));
+    for (const job of jobCosts) {
+      if (job.empId && job.staffName && !staffNames.has(job.empId)) staffNames.set(job.empId, job.staffName);
+    }
+    const jobsById = new Map(jobCosts.map(job => [job.jobCostId, job]));
+    const jobsByInvoice = new Map(jobCosts.map(job => [job.invoiceId, job]));
+    return sales.map(sale => {
+      const job = jobsById.get(sale.jobCostId ?? "") ?? jobsByInvoice.get(sale.invoiceId);
+      const staffId = sale.empId ?? job?.empId ?? "";
+      const jobStatus = sale.jobStatus ?? job?.status ?? "Finished";
+      return {
+        ...sale,
+        staffId,
+        staffName: staffNames.get(staffId) || "",
+        jobStatus,
+        jobStatusSort: pickupLabel(jobStatus),
+        paymentStatusSort: paymentStatus(sale.price, sale.payment),
+      };
+    });
+  }, [sales, jobCosts, staff]);
   const invalidRange = !!startDate && !!endDate && startDate > endDate;
-  const filtered = sortRecords(useMemo(() => salesWithStaff.filter(s =>
-    (!startDate || s.date >= startDate) && (!endDate || s.date <= endDate) && (typeFilter === "All" || s.serviceType === typeFilter) &&
-    [s.clientName, s.invoiceId, s.serviceType, s.status, s.staffId].some(v => v.toLowerCase().includes(q.toLowerCase()))
-  ), [salesWithStaff, q, startDate, endDate, typeFilter]), sort);
+  const hasBalance = (balance: number) => roundTwo(balance) > 0;
+  const categories = ["All", "Repair", "Custom", "Cleaning", "Resize"];
+  const query = q.trim().toLowerCase();
+  const matchingSales = salesWithStaff.filter(s =>
+    (!startDate || s.date >= startDate) && (!endDate || s.date <= endDate) &&
+    (!unpaidOnly || hasBalance(s.balance)) &&
+    [s.clientName, s.invoiceId, s.serviceType, s.status, s.staffName, s.staffId].some(value => value.toLowerCase().includes(query))
+  );
+  const categorySales = matchingSales.filter(s => typeFilter === "All" || s.serviceType === typeFilter);
+  const showJobStatus = categorySales.some(s => s.jobStatus !== "Finished");
+  const filtered = sortRecords(categorySales, !showJobStatus && sort.key === "jobStatusSort" ? { key: "date", direction: -1 } : sort);
+  const dateHeading = filtered.length > 0 && filtered.every(s => !s.invoiceId.startsWith("LV-") && s.status !== "Pending") ? "Finished" : "Sale date";
   const pages = Math.max(1, Math.ceil(filtered.length / pageSize));
   const currentPage = Math.min(page, pages);
   const visibleSales = filtered.slice((currentPage - 1) * pageSize, currentPage * pageSize);
-  const typeCounts = useMemo(() => {
-    const base = salesWithStaff.filter(s => (!startDate || s.date >= startDate) && (!endDate || s.date <= endDate) && [s.clientName, s.invoiceId, s.serviceType, s.status, s.staffId].some(v => v.toLowerCase().includes(q.toLowerCase())));
-    return Object.fromEntries(["All", "Repair", "Custom", "Cleaning", "Resize"].map(type => [type, type === "All" ? base.length : base.filter(s => s.serviceType === type).length])) as Record<string, number>;
-  }, [salesWithStaff, startDate, endDate, q]);
+  useEffect(() => {
+    if (tableScroll.current) tableScroll.current.scrollTop = 0;
+  }, [currentPage, pageSize, typeFilter, unpaidOnly, query, startDate, endDate, sort]);
+  const selectedSale = salesWithStaff.find(sale => sale.invoiceId === selectedInvoice);
   const totalSales = filtered.reduce((sum, sale) => sum + sale.price, 0);
   const collected = filtered.reduce((sum, sale) => sum + sale.payment, 0);
   const outstanding = filtered.reduce((sum, sale) => sum + sale.balance, 0);
   const selectedJob = selectedSale ? jobCosts.find(job => job.jobCostId === selectedSale.jobCostId || job.invoiceId === selectedSale.invoiceId) : undefined;
-  const hasBalance = (balance: number) => roundTwo(balance) > 0;
   const balanceValue = (balance: number) => !hasBalance(balance) ? <span className="text-muted-foreground">—</span> : <span className="text-warning tabular-nums">{php(balance)}</span>;
   const downloadCsv = () => {
     const cell = (value: string | number) => { const raw = String(value); const safe = /^[=+@\-]/.test(raw) ? `'${raw}` : raw; return `"${safe.replaceAll('"', '""')}"`; };
@@ -571,8 +588,26 @@ function DailySalesView({ sales, jobCosts, onUpdate, onDelete, onJobs, isAdmin }
     submittingRef.current = false;
   };
 
+  const editSale = (sale: (typeof salesWithStaff)[number]) => {
+    setSelectedInvoice(null);
+    setEditingId(sale.invoiceId);
+    setForm({ invoiceId: sale.invoiceId, empId: sale.staffId, date: sale.date, clientName: sale.clientName, contactNum: sale.contactNum, email: sale.email ?? "", serviceType: sale.serviceType, price: String(sale.price), payment: String(sale.payment) });
+    setOpen(true);
+  };
+
+  const jobStatusControl = (sale: (typeof salesWithStaff)[number]) => {
+    const pill = <Badge variant={["Finished", "Released"].includes(sale.jobStatus) ? "success" : "warning"}>{sale.jobStatusSort}</Badge>;
+    if (!sale.jobCostId) return pill;
+    return <span className="relative inline-flex rounded-md focus-within:ring-2 focus-within:ring-ring">
+      {pill}
+      <select aria-label={`Job status for ${sale.invoiceId}`} title="Change job status" className="absolute inset-0 h-full w-full cursor-pointer opacity-0 disabled:cursor-default" value={sale.jobStatus} disabled={updatingStatus !== null} onClick={event => event.stopPropagation()} onChange={event => changeJobStatus(sale, event.target.value)}>
+        <option value="In Progress">In progress</option><option value="Ready for Pickup">Ready for pickup</option><option value="Released">Taken / Released</option><option value="Finished">Finished</option>
+      </select>
+    </span>;
+  };
+
   return <div className="space-y-4">
-    <PageHeader title="Sales" description="View finished jobs and sales imported from Loyverse." action={<div className="expense-filters">
+    <PageHeader title="Sales" description="Sales from approved job costing and Loyverse imports." action={<div className="expense-filters">
       <DateRangePicker startDate={startDate} endDate={endDate} onChange={(start, end) => { setStartDate(start); setEndDate(end); setPage(1); }} label="Sales date range" />
       <Button variant="secondary" onClick={downloadCsv} disabled={!filtered.length || invalidRange}><Download size={16} />Export CSV</Button>
     </div>} />
@@ -582,34 +617,53 @@ function DailySalesView({ sales, jobCosts, onUpdate, onDelete, onJobs, isAdmin }
       <div className="rounded-xl border border-border bg-card p-4"><div className="text-xs text-muted-foreground">Outstanding balance</div><div className="mt-1 text-xl font-semibold tabular-nums">{balanceValue(outstanding)}</div></div>
       <div className="rounded-xl border border-border bg-card p-4"><div className="text-xs text-muted-foreground">Number of invoices</div><div className="mt-1 text-xl font-semibold tabular-nums">{filtered.length.toLocaleString()}</div></div>
     </section>
-    <div className="flex flex-wrap items-center justify-between gap-3"><div className="flex flex-wrap gap-2" role="group" aria-label="Filter sales by type">{["All", "Repair", "Custom", "Cleaning", "Resize"].map(type => <Button key={type} variant={typeFilter === type ? "secondary" : "ghost"} aria-pressed={typeFilter === type} onClick={() => { setTypeFilter(type); setPage(1); }} className="text-sm">{type}<span className="ml-1 rounded bg-muted px-1.5 text-xs tabular-nums">{typeCounts[type] ?? 0}</span></Button>)}</div><SearchBar value={q} onChange={value => { setQ(value); setPage(1); }} placeholder="Search client, invoice, type, or Employee ID…" /></div>
-    <div className="sales-table-scroll rounded-xl border border-border"><table className="w-full min-w-[1180px] text-xs font-sans">
+    <div className="flex flex-wrap items-center justify-between gap-3">
+      <div className="flex flex-wrap items-center gap-2">
+        <div className="flex flex-wrap gap-1" role="group" aria-label="Filter sales by type">
+          {categories.map(type => <Button key={type} variant={typeFilter === type ? "secondary" : "ghost"} aria-pressed={typeFilter === type} onClick={() => { setTypeFilter(type); setPage(1); }}>
+            {type}<span className="rounded bg-foreground/10 px-1.5 text-xs font-semibold tabular-nums text-foreground">{type === "All" ? matchingSales.length : matchingSales.filter(s => s.serviceType === type).length}</span>
+          </Button>)}
+        </div>
+        <Button variant={unpaidOnly ? "secondary" : "outline"} aria-pressed={unpaidOnly} onClick={() => { setUnpaidOnly(value => !value); setPage(1); }} className="rounded-full aria-pressed:border-ring/50">Unpaid only</Button>
+      </div>
+      <SearchBar value={q} onChange={value => { setQ(value); setPage(1); }} placeholder="Search sales…" />
+    </div>
+    <div ref={tableScroll} className="sales-table-scroll rounded-xl border border-border" role="region" aria-label="Sales table" tabIndex={0}><table className="w-full min-w-[1020px] text-xs font-sans">
       <thead className="sticky top-0 z-10"><tr>
-        {[["Date", "date"], ["Invoice #", "invoiceId"], ["Client", "clientName"], ["Contact", "contactNum"], ["Type", "serviceType"], ["Employee ID", "staffId"]].map(([h, k]) => <SortableHeader key={h} label={h} sortKey={k} sort={sort} onSort={toggleSort} />)}
+        {[[dateHeading, "date"], ["Invoice #", "invoiceId"], ["Client", "clientName"], ["Contact", "contactNum"], ["Type", "serviceType"], ["Staff", "staffName"]].map(([h, k]) => <SortableHeader key={h} label={h} sortKey={k} sort={sort} onSort={toggleSort} />)}
         {[["Total price", "price"], ["Collected", "payment"], ["Balance", "balance"]].map(([h, k]) => <SortableHeader key={h} label={h} sortKey={k} sort={sort} onSort={toggleSort} align="right" />)}
-        <SortableHeader label="Job status" sortKey="jobStatusSort" sort={sort} onSort={toggleSort} /><SortableHeader label="Payment" sortKey="paymentStatusSort" sort={sort} onSort={toggleSort} /><th className={thc}>Actions</th>
+        {showJobStatus && <SortableHeader label="Job status" sortKey="jobStatusSort" sort={sort} onSort={toggleSort} />}<SortableHeader label="Payment" sortKey="paymentStatusSort" sort={sort} onSort={toggleSort} /><th className={thc} scope="col"><span className="sr-only">Actions</span></th>
       </tr></thead>
-      <tbody>{visibleSales.map(s => <TRow key={s.id} onClick={() => setSelectedSale(s)}>
-        <td className={tdc + " h-11 !py-1"}>{fmtDate(s.date)}</td><td className={tdc + " h-11 !py-1 text-muted-foreground"}><Button variant="ghost" aria-label={`View invoice ${s.invoiceId}`} className="h-8 px-1 font-mono text-xs" onClick={event => { event.stopPropagation(); setSelectedSale(s); }}>{s.invoiceId}</Button></td><td className={tdc + " h-11 !py-1 font-medium"}>{s.clientName}</td><td className={tdc + " h-11 !py-1 text-muted-foreground"}>{formatContact(s.contactNum)}</td>
-        <td className={tdc + " h-11 !py-1"}><Badge variant="neutral">{sentenceCase(s.serviceType)}</Badge></td><td className={tdc + " font-mono"}>{s.staffId || s.loyverseModifier || "—"}</td><td className={tdr + " h-11 !py-1"}>{php(s.price)}</td><td className={tdr + " h-11 !py-1"}>{php(s.payment)}</td><td className={tdr + " h-11 !py-1"}>{balanceValue(s.balance)}</td><td className={tdc + " h-11 !py-1"}><span className="relative inline-flex rounded-md focus-within:ring-2 focus-within:ring-ring"><Badge variant={["Finished", "Released"].includes(selectedStatus(s, jobCosts)) ? "success" : "warning"}>{pickupLabel(selectedStatus(s, jobCosts))}</Badge><select aria-label={`Job status for ${s.invoiceId}`} title="Change job status" className="absolute inset-0 h-full w-full cursor-pointer opacity-0 disabled:cursor-default" value={selectedStatus(s, jobCosts)} disabled={updatingStatus !== null || !s.jobCostId} onClick={event => event.stopPropagation()} onChange={event => changeJobStatus(s, event.target.value)}>
-          <option value="In Progress">In progress</option><option value="Ready for Pickup">Ready for pickup</option><option value="Released">Taken / Released</option><option value="Finished">Finished</option>
-        </select></span></td><td className={tdc + " h-11 !py-1"}><PaymentPill outstanding={hasBalance(s.balance)} status={paymentStatus(s.price, s.payment)} /></td>
-        <td className={tdc + " h-11 !py-1"}><div className="table-row-actions"><Button variant="ghost" size="icon" aria-label="Edit sale" type="button" onClick={event => { event.stopPropagation(); setEditingId(s.invoiceId); setForm({ invoiceId: s.invoiceId, empId: s.staffId, date: s.date, clientName: s.clientName, contactNum: s.contactNum, email: s.email ?? "", serviceType: s.serviceType, price: String(s.price), payment: String(s.payment) }); setOpen(true); }} title="Edit"><PenSquare size={16} /></Button><Button variant="ghost" size="icon" className="row-action-delete" aria-label="Delete sale" type="button" onClick={event => { event.stopPropagation(); onDelete(s.id); }} title="Delete"><Trash2 size={16} /></Button></div></td>
-      </TRow>)}{!visibleSales.length && <EmptyRow cols={12} />}</tbody>
+      <tbody>{visibleSales.map(s => <TRow key={s.id} onClick={() => setSelectedInvoice(s.invoiceId)}>
+        <td className={tdc + " h-11 !py-1"}>{fmtDate(s.date)}</td><td className={tdc + " h-11 !py-1 text-muted-foreground"}><Button variant="ghost" aria-label={`View invoice ${s.invoiceId}`} className="h-8 px-1 font-mono text-xs" onClick={event => { event.stopPropagation(); setSelectedInvoice(s.invoiceId); }}>{s.invoiceId}</Button></td><td className={tdc + " h-11 !py-1 font-medium"}>{s.clientName}</td><td className={tdc + " h-11 !py-1 text-muted-foreground"}>{formatContact(s.contactNum)}</td>
+        <td className={tdc + " h-11 !py-1"}>{sentenceCase(s.serviceType)}</td>
+        <td className={tdc}>{s.staffName || "—"}</td>
+        <td className={tdr + " h-11 !py-1"}>{php(s.price)}</td><td className={tdr + " h-11 !py-1"}>{php(s.payment)}</td><td className={tdr + " h-11 !py-1"}>{balanceValue(s.balance)}</td>
+        {showJobStatus && <td className={tdc + " h-11 !py-1"}>{jobStatusControl(s)}</td>}
+        <td className={tdc + " h-11 !py-1"}><PaymentPill outstanding={hasBalance(s.balance)} status={s.paymentStatusSort} /></td>
+        <td className={tdc + " h-11 !py-1"}><div className="sales-row-actions table-row-actions">
+          <Button variant="ghost" size="icon" aria-label={`Edit invoice ${s.invoiceId}`} onClick={event => { event.stopPropagation(); editSale(s); }} title="Edit"><PenSquare size={16} /></Button>
+          <Button variant="ghost" size="icon" className="sales-delete" aria-label={`Delete invoice ${s.invoiceId}`} onClick={event => { event.stopPropagation(); onDelete(s.id); }} title="Delete"><Trash2 size={16} /></Button>
+        </div></td>
+      </TRow>)}{!visibleSales.length && <EmptyRow cols={showJobStatus ? 12 : 11} />}</tbody>
     </table></div>
-    <div className="expense-pagination"><p>{filtered.length ? `${(currentPage - 1) * pageSize + 1}–${Math.min(currentPage * pageSize, filtered.length)} of ${filtered.length} invoices` : "0 invoices"}</p><label>Rows per page <select aria-label="Rows per page" value={pageSize} onChange={event => { setPageSize(Number(event.target.value)); setPage(1); }}>{[10, 25, 50, 100].map(size => <option key={size} value={size}>{size}</option>)}</select></label><Button variant="secondary" disabled={currentPage <= 1} onClick={() => setPage(currentPage - 1)}>Previous</Button><span>Page {currentPage} of {pages}</span><Button variant="secondary" disabled={currentPage >= pages} onClick={() => setPage(currentPage + 1)}>Next</Button></div>
-    <Sheet open={!!selectedSale} onOpenChange={open => { if (!open) setSelectedSale(null); }}><SheetContent side="right" className="w-full overflow-y-auto sm:max-w-md">
+    <div className="expense-pagination"><p role="status">Showing {visibleSales.length.toLocaleString()} of {filtered.length.toLocaleString()}</p><label>Rows per page <select aria-label="Rows per page" value={pageSize} onChange={event => { setPageSize(Number(event.target.value)); setPage(1); }}>{[10, 25, 50, 100].map(size => <option key={size} value={size}>{size}</option>)}</select></label><Button variant="secondary" disabled={currentPage <= 1} onClick={() => setPage(currentPage - 1)}>Previous</Button><span>Page {currentPage} of {pages}</span><Button variant="secondary" disabled={currentPage >= pages} onClick={() => setPage(currentPage + 1)}>Next</Button></div>
+    <Sheet open={!!selectedSale} onOpenChange={open => { if (!open) setSelectedInvoice(null); }}><SheetContent side="right" className="w-full overflow-y-auto sm:max-w-md">
       {selectedSale && <><SheetHeader className="border-b border-border pb-4 pr-10"><SheetTitle>Invoice {selectedSale.invoiceId}</SheetTitle><SheetDescription>{fmtDate(selectedSale.date)} · {sentenceCase(selectedSale.serviceType)}</SheetDescription></SheetHeader><div className="space-y-6 px-1">
         {selectedSale.loyverseModifier && <p className="text-sm">Loyverse modifier <span className="font-medium">{selectedSale.loyverseModifier}</span></p>}
-        <p className="text-sm">Employee ID <span className="font-mono">{selectedSale.empId ?? selectedJob?.empId ?? "Unassigned"}</span></p>
+        <p className="text-sm"><span className="text-muted-foreground">Staff</span> {selectedSale.staffName || (selectedSale.staffId ? "Name unavailable" : "Unassigned")}</p>
+        <div className="flex flex-wrap gap-2">
+          <Button variant="secondary" onClick={() => editSale(selectedSale)}><PenSquare size={16} />Edit sale</Button>
+          <Button variant="ghost" className="sales-delete" onClick={() => { setSelectedInvoice(null); onDelete(selectedSale.id); }}><Trash2 size={16} />Delete sale</Button>
+        </div>
         <section><h3 className="text-sm font-semibold">Client information</h3><dl className="mt-3 space-y-3 text-sm"><div><dt className="text-xs text-muted-foreground">Client</dt><dd>{selectedSale.clientName || "—"}</dd></div><div><dt className="text-xs text-muted-foreground">Contact</dt><dd>{formatContact(selectedSale.contactNum)}</dd></div><div><dt className="text-xs text-muted-foreground">Email</dt><dd className="break-all">{selectedSale.email || "—"}</dd></div></dl></section>
-        <section><h3 className="text-sm font-semibold">Invoice summary</h3><dl className="mt-3 space-y-3 text-sm"><div className="flex justify-between gap-3"><dt className="text-muted-foreground">Total</dt><dd className="tabular-nums">{php(selectedSale.price)}</dd></div><div className="flex justify-between gap-3"><dt className="text-muted-foreground">Collected</dt><dd className="tabular-nums">{php(selectedSale.payment)}</dd></div><div className="flex justify-between gap-3"><dt className="text-muted-foreground">Balance</dt><dd>{balanceValue(selectedSale.balance)}</dd></div><div className="flex justify-between gap-3"><dt className="text-muted-foreground">Job status</dt><dd><Badge variant={["Finished", "Released"].includes(selectedStatus(selectedSale, jobCosts)) ? "success" : "warning"}>{pickupLabel(selectedStatus(selectedSale, jobCosts))}</Badge></dd></div><div className="flex justify-between gap-3"><dt className="text-muted-foreground">Payment</dt><dd><PaymentPill outstanding={hasBalance(selectedSale.balance)} status={paymentStatus(selectedSale.price, selectedSale.payment)} /></dd></div></dl></section>
+        <section><h3 className="text-sm font-semibold">Invoice summary</h3><dl className="mt-3 space-y-3 text-sm"><div className="flex justify-between gap-3"><dt className="text-muted-foreground">Total</dt><dd className="tabular-nums">{php(selectedSale.price)}</dd></div><div className="flex justify-between gap-3"><dt className="text-muted-foreground">Collected</dt><dd className="tabular-nums">{php(selectedSale.payment)}</dd></div><div className="flex justify-between gap-3"><dt className="text-muted-foreground">Balance</dt><dd>{balanceValue(selectedSale.balance)}</dd></div><div className="flex justify-between gap-3"><dt className="text-muted-foreground">Job status</dt><dd>{jobStatusControl(selectedSale)}</dd></div><div className="flex justify-between gap-3"><dt className="text-muted-foreground">Payment</dt><dd><PaymentPill outstanding={hasBalance(selectedSale.balance)} status={paymentStatus(selectedSale.price, selectedSale.payment)} /></dd></div></dl></section>
         <section><h3 className="text-sm font-semibold">Payment history</h3>{(selectedSale.payments?.length ? selectedSale.payments : selectedSale.payment > 0 ? [{ amount: selectedSale.payment, paidAt: selectedSale.date }] : []).length ? <ul className="mt-3 divide-y divide-border">{(selectedSale.payments?.length ? selectedSale.payments : selectedSale.payment > 0 ? [{ amount: selectedSale.payment, paidAt: selectedSale.date }] : []).map((payment, index) => <li key={`${payment.paidAt ?? "undated"}-${index}`} className="flex justify-between gap-3 py-3 text-sm"><span>{payment.paidAt ? fmtDate(payment.paidAt) : "Date unavailable"}</span><span className="font-medium tabular-nums">{php(payment.amount)}</span></li>)}</ul> : <p className="mt-3 text-sm text-muted-foreground">No payments recorded yet.</p>}</section>
         <section><div className="flex items-center justify-between gap-3"><h3 className="text-sm font-semibold">Linked job costing</h3>{selectedJob && <Button variant="ghost" onClick={onJobs}>Open jobs</Button>}</div>{selectedJob ? <dl className="mt-3 space-y-3 rounded-lg border border-border bg-muted/30 p-3 text-sm"><div><dt className="text-xs text-muted-foreground">Job ID</dt><dd className="font-mono">{selectedJob.jobCostId}</dd></div><div><dt className="text-xs text-muted-foreground">Item</dt><dd>{selectedJob.itemName || "—"}</dd></div><div className="flex justify-between gap-3"><dt className="text-muted-foreground">Job cost</dt><dd className="tabular-nums">{php(selectedJob.totalCost)}</dd></div><div className="flex justify-between gap-3"><dt className="text-muted-foreground">Profit</dt><dd className="tabular-nums">{php(selectedJob.profit)}</dd></div></dl> : <p className="mt-3 text-sm text-muted-foreground">No linked job costing record.</p>}</section>
       </div></>}
     </SheetContent></Sheet>
     {open && (
-      <Modal title="Edit finished sale" onClose={closeModal} onSubmit={submit} submitLabel={isAdmin ? "Update sale" : "Request update"} isSubmitting={isSubmitting} submitDisabled={!paymentSummary.valid || !form.date || (!editingLoyverse && !form.empId)}
+      <Modal title="Edit sale" onClose={closeModal} onSubmit={submit} submitLabel={isAdmin ? "Update sale" : "Request update"} isSubmitting={isSubmitting} submitDisabled={!paymentSummary.valid || !form.date || (!editingLoyverse && !form.empId)}
         footerNote={lastUpdateLoading ? "Loading last update…" : lastUpdateError ? "Last update unavailable" : lastUpdate ? <time dateTime={lastUpdate.createdAt} title={new Date(lastUpdate.createdAt).toLocaleString("en-PH", { dateStyle: "medium", timeStyle: "medium" })}>Last updated by {lastUpdate.actorRole.toLowerCase()} · {relativeTime(lastUpdate.createdAt)}</time> : "No update recorded"}>
         {!isAdmin && <p className="sale-approval-banner" role="note"><Info size={16} aria-hidden="true" />Changes will be sent to an admin for approval</p>}
         <fieldset className="sale-edit-group" disabled={isSubmitting}><legend>Client</legend>
@@ -625,11 +679,11 @@ function DailySalesView({ sales, jobCosts, onUpdate, onDelete, onJobs, isAdmin }
               {(Object.keys(SERVICE_RULES) as ServiceType[]).map(t => <option key={t}>{t}</option>)}
             </select></FF>
             <FF label="Date"><DatePicker value={form.date} max={todayISO()} onChange={date => setForm(f => ({ ...f, date }))} label="Sale date" disabled={isSubmitting} /></FF>
-            <div className="col-span-2"><FF label="Employee ID" helper={staffError ? "Employee list could not be loaded. Reopen the form to retry." : undefined}>
-              <select aria-label="Employee ID" className={ic} value={form.empId} onChange={event => setForm(current => ({ ...current, empId: event.target.value }))} required={!editingLoyverse}>
+            <div className="col-span-2"><FF label="Staff" helper={staffError ? "Staff list could not be loaded." : undefined}>
+              <select aria-label="Staff" className={ic} value={form.empId} onChange={event => setForm(current => ({ ...current, empId: event.target.value }))} required={!editingLoyverse}>
                 <option value="" disabled>Choose an employee</option>
-                {form.empId && !staff.some(person => person.empId === form.empId) && <option value={form.empId}>{form.empId}</option>}
-                {staff.map(person => <option key={person.empId} value={person.empId}>{person.empName} ({person.empId})</option>)}
+                {form.empId && !staff.some(person => person.empId === form.empId) && <option value={form.empId}>{salesWithStaff.find(sale => sale.invoiceId === editingId)?.staffName || "Assigned staff"}</option>}
+                {staff.map(person => <option key={person.empId} value={person.empId}>{person.empName}</option>)}
               </select>
             </FF></div>
             <FF label="Total price"><CurrencyInput aria-label="Total price" className={ic} value={form.price} onChange={price => setForm(f => ({ ...f, price }))} placeholder="0.00" required />{form.price && Number(form.price) <= 0 && <p className="field-error" role="alert">Total price must be greater than zero.</p>}</FF>
@@ -2041,7 +2095,7 @@ function AppContent() {
 
   const deleteFromApi = async (resource: string, id: string, remove: () => void) => {
     setConfirmation({
-      title: "Delete record", message: "This action will archive the record and may affect linked records. Continue?", confirmLabel: "Delete", onConfirm: async () => {
+      title: resource === "sales" ? `Delete invoice ${id}?` : "Delete record", message: "This action will archive the record and may affect linked records. Continue?", confirmLabel: "Delete", onConfirm: async () => {
         try {
           const response = await apiFetch(`${BASE_URL}/${resource}/${encodeURIComponent(id)}`, { method: "DELETE" });
           const data = await response.json();
