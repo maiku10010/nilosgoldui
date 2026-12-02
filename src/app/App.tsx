@@ -2,7 +2,6 @@ import { readableError } from "../lib/readableError";
 import { titleCase } from "../lib/titleCase";
 import { recordDay, recordDayLabel } from "../recordDay";
 import { UsersPage, PasswordPage } from "./components/UserManagement";
-import { LoyverseReceipts } from "./components/LoyverseReceipts";
 import { PayrollView } from "./components/PayrollView";
 import { quotedLaborCost, changeCostingService, optionalCostValue, applyInquiryToCosting } from "../costingForm";
 import { SERVICE_RULES, stripDisallowedFields, getInquiryServiceType, type ServiceType } from "../lib/serviceRules";
@@ -116,6 +115,7 @@ const normalizeSale = (row: any): Sale => ({
   id: row.invoiceId,
   invoiceId: row.invoiceId,
   jobCostId: row.jobCostId ?? row.job?.jobCostId,
+  loyverseModifier: String(row.invoiceId).startsWith("LV-") ? row.description ?? undefined : undefined,
   jobStatus: row.job?.status ? statusLabel(row.job.status) : undefined,
   date: recordDay(row.salesDate ?? row.date) || apiDate(null),
   empId: row.empId ?? row.job?.empId ?? undefined,
@@ -160,6 +160,7 @@ type SaleStatus = "Ongoing" | "Paid" | "Released" | "Pending" | "Finished" | "Pa
 type InqStatus = "Yes" | "No" | "Pending" | "Approved" | "Rejected" | "Finished";
 
 interface Sale {
+  loyverseModifier?: string;
   empId?: string;
   payments?: { amount: number; paidAt: string | null }[];
   id: string; invoiceId: string; date: string; clientId?: string; jobCostId?: string;
@@ -190,10 +191,10 @@ interface Expense {
 
 const TABS = [
   "DASHBOARD", "DAILY_SALES", "JOB_COSTING", "INVENTORY",
-  "INQUIRIES", "EXPENSES", "PROFIT_ANALYSIS", "PAYROLL", "LOYVERSE_RECEIPTS", "APPROVALS", "AUDIT_LOGS", "USERS", "CHANGE_PASSWORD",
+  "INQUIRIES", "EXPENSES", "PROFIT_ANALYSIS", "PAYROLL", "APPROVALS", "AUDIT_LOGS", "USERS", "CHANGE_PASSWORD",
 ] as const;
 type Tab = (typeof TABS)[number];
-const adminTabs: readonly Tab[] = ["PROFIT_ANALYSIS", "PAYROLL", "LOYVERSE_RECEIPTS", "APPROVALS", "AUDIT_LOGS", "USERS"];
+const adminTabs: readonly Tab[] = ["PROFIT_ANALYSIS", "PAYROLL", "APPROVALS", "AUDIT_LOGS", "USERS"];
 
 function viewHref(destination: Tab, search: string, requestId?: string) {
   const params = new URLSearchParams(search);
@@ -475,6 +476,7 @@ function DailySalesView({ sales, jobCosts, onUpdate, onDelete, onJobs, isAdmin }
     }).catch(() => { if (!controller.signal.aborted) setStaffError(true); });
     return () => controller.abort();
   }, [open]);
+  const editingLoyverse = editingId?.startsWith("LV-") === true;
   const paymentSummary = salePaymentSummary(form.price, form.payment);
   const [lastUpdate, setLastUpdate] = useState<{ actorRole: string; createdAt: string } | null>(null);
   const [lastUpdateLoading, setLastUpdateLoading] = useState(false);
@@ -535,13 +537,13 @@ function DailySalesView({ sales, jobCosts, onUpdate, onDelete, onJobs, isAdmin }
       if (!editingId) throw new Error("Finish an approved job costing to create a Daily Sales entry.");
       const price = Number(form.price); const payment = Number(form.payment);
       if (form.email.trim() && !isValidEmail(form.email)) throw new Error("Enter a valid customer email address.");
-      if (!isValidPHContact(form.contactNum)) throw new Error("Enter a valid Philippine contact number (11 digits starting with 09).");
+      if ((!editingLoyverse || form.contactNum) && !isValidPHContact(form.contactNum)) throw new Error("Enter a valid Philippine contact number (11 digits starting with 09).");
       if (!Number.isFinite(price) || price <= 0 || !Number.isFinite(payment) || payment < 0 || payment > price) throw new Error("Payment must be zero or greater and no greater than the total price.");
       const response = await apiFetch(`${BASE_URL}/sales/${encodeURIComponent(editingId)}`, {
         method: "PUT", headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           invoiceId: form.invoiceId, date: form.date, serviceType: form.serviceType, price,
-          payment, ...(form.empId !== salesWithStaff.find(sale => sale.invoiceId === editingId)?.staffId ? { empId: form.empId } : {}), clientName: titleCase(form.clientName), contactNum: form.contactNum, email: form.email.trim()
+          payment, ...(form.empId !== salesWithStaff.find(sale => sale.invoiceId === editingId)?.staffId ? { empId: form.empId } : {}), clientName: titleCase(form.clientName), ...(!editingLoyverse || form.contactNum ? { contactNum: form.contactNum } : {}), email: form.email.trim()
         })
       });
       const saved = await response.json();
@@ -555,7 +557,7 @@ function DailySalesView({ sales, jobCosts, onUpdate, onDelete, onJobs, isAdmin }
   };
 
   return <div className="space-y-4">
-    <PageHeader title="Sales" description="Sales appear here after an approved job costing is finished" action={<div className="expense-filters">
+    <PageHeader title="Sales" description="View finished jobs and sales imported from Loyverse." action={<div className="expense-filters">
       <DateRangePicker startDate={startDate} endDate={endDate} onChange={(start, end) => { setStartDate(start); setEndDate(end); setPage(1); }} label="Sales date range" />
       <Button variant="secondary" onClick={downloadCsv} disabled={!filtered.length || invalidRange}><Download size={16} />Export CSV</Button>
     </div>} />
@@ -574,7 +576,7 @@ function DailySalesView({ sales, jobCosts, onUpdate, onDelete, onJobs, isAdmin }
       </tr></thead>
       <tbody>{visibleSales.map(s => <TRow key={s.id} onClick={() => setSelectedSale(s)}>
         <td className={tdc + " h-11 !py-1"}>{fmtDate(s.date)}</td><td className={tdc + " h-11 !py-1 text-muted-foreground"}><Button variant="ghost" aria-label={`View invoice ${s.invoiceId}`} className="h-8 px-1 font-mono text-xs" onClick={event => { event.stopPropagation(); setSelectedSale(s); }}>{s.invoiceId}</Button></td><td className={tdc + " h-11 !py-1 font-medium"}>{s.clientName}</td><td className={tdc + " h-11 !py-1 text-muted-foreground"}>{formatContact(s.contactNum)}</td>
-        <td className={tdc + " h-11 !py-1"}><Badge variant="neutral">{sentenceCase(s.serviceType)}</Badge></td><td className={tdc + " font-mono"}>{s.staffId || "—"}</td><td className={tdr + " h-11 !py-1"}>{php(s.price)}</td><td className={tdr + " h-11 !py-1"}>{php(s.payment)}</td><td className={tdr + " h-11 !py-1"}>{balanceValue(s.balance)}</td><td className={tdc + " h-11 !py-1"}><span className="relative inline-flex rounded-md focus-within:ring-2 focus-within:ring-ring"><Badge variant={["Finished", "Released"].includes(selectedStatus(s, jobCosts)) ? "success" : "warning"}>{pickupLabel(selectedStatus(s, jobCosts))}</Badge><select aria-label={`Job status for ${s.invoiceId}`} title="Change job status" className="absolute inset-0 h-full w-full cursor-pointer opacity-0 disabled:cursor-default" value={selectedStatus(s, jobCosts)} disabled={updatingStatus !== null || !s.jobCostId} onClick={event => event.stopPropagation()} onChange={event => changeJobStatus(s, event.target.value)}>
+        <td className={tdc + " h-11 !py-1"}><Badge variant="neutral">{sentenceCase(s.serviceType)}</Badge></td><td className={tdc + " font-mono"}>{s.staffId || s.loyverseModifier || "—"}</td><td className={tdr + " h-11 !py-1"}>{php(s.price)}</td><td className={tdr + " h-11 !py-1"}>{php(s.payment)}</td><td className={tdr + " h-11 !py-1"}>{balanceValue(s.balance)}</td><td className={tdc + " h-11 !py-1"}><span className="relative inline-flex rounded-md focus-within:ring-2 focus-within:ring-ring"><Badge variant={["Finished", "Released"].includes(selectedStatus(s, jobCosts)) ? "success" : "warning"}>{pickupLabel(selectedStatus(s, jobCosts))}</Badge><select aria-label={`Job status for ${s.invoiceId}`} title="Change job status" className="absolute inset-0 h-full w-full cursor-pointer opacity-0 disabled:cursor-default" value={selectedStatus(s, jobCosts)} disabled={updatingStatus !== null || !s.jobCostId} onClick={event => event.stopPropagation()} onChange={event => changeJobStatus(s, event.target.value)}>
           <option value="In Progress">In progress</option><option value="Ready for Pickup">Ready for pickup</option><option value="Released">Taken / Released</option><option value="Finished">Finished</option>
         </select></span></td><td className={tdc + " h-11 !py-1"}><Badge variant={hasBalance(s.balance) ? "warning" : "success"}>{paymentStatus(s.price, s.payment)}</Badge></td>
         <td className={tdc + " h-11 !py-1"}><div className="table-row-actions"><Button variant="ghost" size="icon" aria-label="Edit sale" type="button" onClick={event => { event.stopPropagation(); setEditingId(s.invoiceId); setForm({ invoiceId: s.invoiceId, empId: s.staffId, date: s.date, clientName: s.clientName, contactNum: s.contactNum, email: s.email ?? "", serviceType: s.serviceType, price: String(s.price), payment: String(s.payment) }); setOpen(true); }} title="Edit"><PenSquare size={16} /></Button><Button variant="ghost" size="icon" className="row-action-delete" aria-label="Delete sale" type="button" onClick={event => { event.stopPropagation(); onDelete(s.id); }} title="Delete"><Trash2 size={16} /></Button></div></td>
@@ -583,6 +585,7 @@ function DailySalesView({ sales, jobCosts, onUpdate, onDelete, onJobs, isAdmin }
     <div className="expense-pagination"><p>{filtered.length ? `${(currentPage - 1) * pageSize + 1}–${Math.min(currentPage * pageSize, filtered.length)} of ${filtered.length} invoices` : "0 invoices"}</p><label>Rows per page <select aria-label="Rows per page" value={pageSize} onChange={event => { setPageSize(Number(event.target.value)); setPage(1); }}>{[10, 25, 50, 100].map(size => <option key={size} value={size}>{size}</option>)}</select></label><Button variant="secondary" disabled={currentPage <= 1} onClick={() => setPage(currentPage - 1)}>Previous</Button><span>Page {currentPage} of {pages}</span><Button variant="secondary" disabled={currentPage >= pages} onClick={() => setPage(currentPage + 1)}>Next</Button></div>
     <Sheet open={!!selectedSale} onOpenChange={open => { if (!open) setSelectedSale(null); }}><SheetContent side="right" className="w-full overflow-y-auto sm:max-w-md">
       {selectedSale && <><SheetHeader className="border-b border-border pb-4 pr-10"><SheetTitle>Invoice {selectedSale.invoiceId}</SheetTitle><SheetDescription>{fmtDate(selectedSale.date)} · {sentenceCase(selectedSale.serviceType)}</SheetDescription></SheetHeader><div className="space-y-6 px-1">
+        {selectedSale.loyverseModifier && <p className="text-sm">Loyverse modifier <span className="font-medium">{selectedSale.loyverseModifier}</span></p>}
         <p className="text-sm">Employee ID <span className="font-mono">{selectedSale.empId ?? selectedJob?.empId ?? "Unassigned"}</span></p>
         <section><h3 className="text-sm font-semibold">Client information</h3><dl className="mt-3 space-y-3 text-sm"><div><dt className="text-xs text-muted-foreground">Client</dt><dd>{selectedSale.clientName || "—"}</dd></div><div><dt className="text-xs text-muted-foreground">Contact</dt><dd>{formatContact(selectedSale.contactNum)}</dd></div><div><dt className="text-xs text-muted-foreground">Email</dt><dd className="break-all">{selectedSale.email || "—"}</dd></div></dl></section>
         <section><h3 className="text-sm font-semibold">Invoice summary</h3><dl className="mt-3 space-y-3 text-sm"><div className="flex justify-between gap-3"><dt className="text-muted-foreground">Total</dt><dd className="tabular-nums">{php(selectedSale.price)}</dd></div><div className="flex justify-between gap-3"><dt className="text-muted-foreground">Collected</dt><dd className="tabular-nums">{php(selectedSale.payment)}</dd></div><div className="flex justify-between gap-3"><dt className="text-muted-foreground">Balance</dt><dd>{balanceValue(selectedSale.balance)}</dd></div><div className="flex justify-between gap-3"><dt className="text-muted-foreground">Job status</dt><dd><Badge variant={["Finished", "Released"].includes(selectedStatus(selectedSale, jobCosts)) ? "success" : "warning"}>{pickupLabel(selectedStatus(selectedSale, jobCosts))}</Badge></dd></div><div className="flex justify-between gap-3"><dt className="text-muted-foreground">Payment</dt><dd><Badge variant={hasBalance(selectedSale.balance) ? "warning" : "success"}>{paymentStatus(selectedSale.price, selectedSale.payment)}</Badge></dd></div></dl></section>
@@ -591,14 +594,14 @@ function DailySalesView({ sales, jobCosts, onUpdate, onDelete, onJobs, isAdmin }
       </div></>}
     </SheetContent></Sheet>
     {open && (
-      <Modal title="Edit finished sale" onClose={closeModal} onSubmit={submit} submitLabel={isAdmin ? "Update sale" : "Request update"} isSubmitting={isSubmitting} submitDisabled={!paymentSummary.valid || !form.date || !form.empId}
+      <Modal title="Edit finished sale" onClose={closeModal} onSubmit={submit} submitLabel={isAdmin ? "Update sale" : "Request update"} isSubmitting={isSubmitting} submitDisabled={!paymentSummary.valid || !form.date || (!editingLoyverse && !form.empId)}
         footerNote={lastUpdateLoading ? "Loading last update…" : lastUpdateError ? "Last update unavailable" : lastUpdate ? <time dateTime={lastUpdate.createdAt} title={new Date(lastUpdate.createdAt).toLocaleString("en-PH", { dateStyle: "medium", timeStyle: "medium" })}>Last updated by {lastUpdate.actorRole.toLowerCase()} · {relativeTime(lastUpdate.createdAt)}</time> : "No update recorded"}>
         {!isAdmin && <p className="sale-approval-banner" role="note"><Info size={16} aria-hidden="true" />Changes will be sent to an admin for approval</p>}
         <fieldset className="sale-edit-group" disabled={isSubmitting}><legend>Client</legend>
           <div className="grid grid-cols-2 gap-4">
             <FF label="Invoice #"><input aria-label="Invoice number" className={ic} value={form.invoiceId} readOnly /></FF>
             <FF label="Client name"><input aria-label="Client name" className={ic} value={form.clientName} readOnly /></FF>
-            <div className="col-span-2"><FF label="Contact #"><ContactInput className={ic} value={form.contactNum} onChange={contactNum => setForm(f => ({ ...f, contactNum }))} required /></FF></div>
+            <div className="col-span-2"><FF label="Contact #"><ContactInput className={ic} value={form.contactNum} onChange={contactNum => setForm(f => ({ ...f, contactNum }))} required={!editingLoyverse} /></FF></div>
           </div>
         </fieldset>
         <fieldset className="sale-edit-group" disabled={isSubmitting}><legend>Payment</legend>
@@ -608,7 +611,7 @@ function DailySalesView({ sales, jobCosts, onUpdate, onDelete, onJobs, isAdmin }
             </select></FF>
             <FF label="Date"><DatePicker value={form.date} max={todayISO()} onChange={date => setForm(f => ({ ...f, date }))} label="Sale date" disabled={isSubmitting} /></FF>
             <div className="col-span-2"><FF label="Employee ID" helper={staffError ? "Employee list could not be loaded. Reopen the form to retry." : undefined}>
-              <select aria-label="Employee ID" className={ic} value={form.empId} onChange={event => setForm(current => ({ ...current, empId: event.target.value }))} required>
+              <select aria-label="Employee ID" className={ic} value={form.empId} onChange={event => setForm(current => ({ ...current, empId: event.target.value }))} required={!editingLoyverse}>
                 <option value="" disabled>Choose an employee</option>
                 {form.empId && !staff.some(person => person.empId === form.empId) && <option value={form.empId}>{form.empId}</option>}
                 {staff.map(person => <option key={person.empId} value={person.empId}>{person.empName} ({person.empId})</option>)}
@@ -1755,6 +1758,24 @@ function AppContent() {
   }, [user?.empId, user?.mustChangePassword, reloadKey]);
 
   useEffect(() => {
+    if (tab !== "DAILY_SALES" || !user?.empId || user.mustChangePassword) return;
+    const controller = new AbortController();
+    const refresh = async () => {
+      if (document.visibilityState !== "visible") return;
+      try {
+        const response = await apiFetch(BASE_URL + "/sales", { signal: controller.signal });
+        if (response.ok) {
+          const rows = asRows(await response.json()).map(normalizeSale);
+          if (!controller.signal.aborted) setSales(rows);
+        }
+      } catch { /* Keep the last loaded sales until the next refresh. */ }
+    };
+    void refresh();
+    const timer = window.setInterval(refresh, 30_000);
+    return () => { controller.abort(); window.clearInterval(timer); };
+  }, [tab, user?.empId, user?.mustChangePassword, reloadKey]);
+
+  useEffect(() => {
     if (!user?.empId || user.mustChangePassword) { setGoldRate(null); setGoldInfo(null); return; }
     let active = true;
     const loadGoldRate = async () => {
@@ -1834,12 +1855,12 @@ function AppContent() {
   const TAB_LABELS: Record<Tab, string> = {
     DASHBOARD: "Dashboard", DAILY_SALES: "Sales", JOB_COSTING: "Jobs",
     INVENTORY: "Inventory", INQUIRIES: "Inquiries", EXPENSES: "Expenses",
-    PROFIT_ANALYSIS: "Reports", PAYROLL: "Payroll", LOYVERSE_RECEIPTS: "Loyverse receipts", APPROVALS: "Approvals", AUDIT_LOGS: "Audit Logs", USERS: "Users", CHANGE_PASSWORD: "Change password",
+    PROFIT_ANALYSIS: "Reports", PAYROLL: "Payroll", APPROVALS: "Approvals", AUDIT_LOGS: "Audit Logs", USERS: "Users", CHANGE_PASSWORD: "Change password",
   };
 
   const NAV_ICONS = {
     DASHBOARD: LayoutDashboard, DAILY_SALES: DollarSign, JOB_COSTING: BriefcaseBusiness,
-    EXPENSES: Receipt, PROFIT_ANALYSIS: BarChart3, PAYROLL: Wallet, LOYVERSE_RECEIPTS: Receipt, INVENTORY: Package,
+    EXPENSES: Receipt, PROFIT_ANALYSIS: BarChart3, PAYROLL: Wallet, INVENTORY: Package,
     INQUIRIES: MessageSquare, APPROVALS: ShieldCheck, AUDIT_LOGS: ScrollText, USERS: UserRound, CHANGE_PASSWORD: ShieldCheck,
   };
   const renderNavItem = (destination: Tab) => {
@@ -1903,7 +1924,6 @@ function AppContent() {
               {renderNavItem("PAYROLL")}
               {renderNavItem("APPROVALS")}
               {renderNavItem("AUDIT_LOGS")}
-              {renderNavItem("LOYVERSE_RECEIPTS")}
               {renderNavItem("USERS")}
             </div>}
           </nav>
@@ -1923,7 +1943,6 @@ function AppContent() {
             {tab === "EXPENSES" && <ExpensesView expenses={expenses} onAdd={e => setExpenses(p => [e, ...p])} onUpdate={e => setExpenses(p => p.map(item => item.expenseId === e.expenseId ? e : item))} onDelete={id => deleteFromApi("expenses", id, () => setExpenses(p => p.filter(item => item.expenseId !== id)))} />}
             {tab === "PROFIT_ANALYSIS" && <ProfitAnalysisView sales={sales.filter(isCompletedSale)} jobCosts={jobCosts} expenses={expenses} onRefresh={() => setReloadKey(k => k + 1)} />}
             {tab === "APPROVALS" && isAdmin && <ApprovalQueueView key={requestId ?? "queue"} requestId={requestId} onPendingCountChange={setPendingApprovalCount} onResolved={() => setReloadKey(k => k + 1)} />}
-            {tab === "LOYVERSE_RECEIPTS" && isAdmin && <LoyverseReceipts baseUrl={BASE_URL} apiFetch={apiFetch} />}
             {tab === "AUDIT_LOGS" && isAdmin && <AuditLogsView />}
             {tab === "USERS" && isAdmin && <UsersPage base={BASE_URL} actorId={user.empId} />}
             {tab === "CHANGE_PASSWORD" && <PasswordPage base={BASE_URL} onChanged={next => { setUser(next); setTab("DASHBOARD"); notify("Password changed."); }} onCancel={() => setTab("DASHBOARD")} />}
