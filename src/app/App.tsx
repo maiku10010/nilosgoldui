@@ -2,6 +2,7 @@ import { readableError } from "../lib/readableError";
 import { titleCase } from "../lib/titleCase";
 import { recordDay, recordDayLabel } from "../recordDay";
 import { UsersPage, PasswordPage } from "./components/UserManagement";
+import { LoyverseReceipts } from "./components/LoyverseReceipts";
 import { PayrollView } from "./components/PayrollView";
 import { quotedLaborCost, changeCostingService, optionalCostValue, applyInquiryToCosting } from "../costingForm";
 import { SERVICE_RULES, stripDisallowedFields, getInquiryServiceType, type ServiceType } from "../lib/serviceRules";
@@ -189,10 +190,10 @@ interface Expense {
 
 const TABS = [
   "DASHBOARD", "DAILY_SALES", "JOB_COSTING", "INVENTORY",
-  "INQUIRIES", "EXPENSES", "PROFIT_ANALYSIS", "PAYROLL", "APPROVALS", "AUDIT_LOGS", "USERS", "CHANGE_PASSWORD",
+  "INQUIRIES", "EXPENSES", "PROFIT_ANALYSIS", "PAYROLL", "LOYVERSE_RECEIPTS", "APPROVALS", "AUDIT_LOGS", "USERS", "CHANGE_PASSWORD",
 ] as const;
 type Tab = (typeof TABS)[number];
-const adminTabs: readonly Tab[] = ["PROFIT_ANALYSIS", "PAYROLL", "APPROVALS", "AUDIT_LOGS", "USERS"];
+const adminTabs: readonly Tab[] = ["PROFIT_ANALYSIS", "PAYROLL", "LOYVERSE_RECEIPTS", "APPROVALS", "AUDIT_LOGS", "USERS"];
 
 function viewHref(destination: Tab, search: string, requestId?: string) {
   const params = new URLSearchParams(search);
@@ -1833,12 +1834,12 @@ function AppContent() {
   const TAB_LABELS: Record<Tab, string> = {
     DASHBOARD: "Dashboard", DAILY_SALES: "Sales", JOB_COSTING: "Jobs",
     INVENTORY: "Inventory", INQUIRIES: "Inquiries", EXPENSES: "Expenses",
-    PROFIT_ANALYSIS: "Reports", PAYROLL: "Payroll", APPROVALS: "Approvals", AUDIT_LOGS: "Audit Logs", USERS: "Users", CHANGE_PASSWORD: "Change password",
+    PROFIT_ANALYSIS: "Reports", PAYROLL: "Payroll", LOYVERSE_RECEIPTS: "Loyverse receipts", APPROVALS: "Approvals", AUDIT_LOGS: "Audit Logs", USERS: "Users", CHANGE_PASSWORD: "Change password",
   };
 
   const NAV_ICONS = {
     DASHBOARD: LayoutDashboard, DAILY_SALES: DollarSign, JOB_COSTING: BriefcaseBusiness,
-    EXPENSES: Receipt, PROFIT_ANALYSIS: BarChart3, PAYROLL: Wallet, INVENTORY: Package,
+    EXPENSES: Receipt, PROFIT_ANALYSIS: BarChart3, PAYROLL: Wallet, LOYVERSE_RECEIPTS: Receipt, INVENTORY: Package,
     INQUIRIES: MessageSquare, APPROVALS: ShieldCheck, AUDIT_LOGS: ScrollText, USERS: UserRound, CHANGE_PASSWORD: ShieldCheck,
   };
   const renderNavItem = (destination: Tab) => {
@@ -1902,6 +1903,7 @@ function AppContent() {
               {renderNavItem("PAYROLL")}
               {renderNavItem("APPROVALS")}
               {renderNavItem("AUDIT_LOGS")}
+              {renderNavItem("LOYVERSE_RECEIPTS")}
               {renderNavItem("USERS")}
             </div>}
           </nav>
@@ -1921,6 +1923,7 @@ function AppContent() {
             {tab === "EXPENSES" && <ExpensesView expenses={expenses} onAdd={e => setExpenses(p => [e, ...p])} onUpdate={e => setExpenses(p => p.map(item => item.expenseId === e.expenseId ? e : item))} onDelete={id => deleteFromApi("expenses", id, () => setExpenses(p => p.filter(item => item.expenseId !== id)))} />}
             {tab === "PROFIT_ANALYSIS" && <ProfitAnalysisView sales={sales.filter(isCompletedSale)} jobCosts={jobCosts} expenses={expenses} onRefresh={() => setReloadKey(k => k + 1)} />}
             {tab === "APPROVALS" && isAdmin && <ApprovalQueueView key={requestId ?? "queue"} requestId={requestId} onPendingCountChange={setPendingApprovalCount} onResolved={() => setReloadKey(k => k + 1)} />}
+            {tab === "LOYVERSE_RECEIPTS" && isAdmin && <LoyverseReceipts baseUrl={BASE_URL} apiFetch={apiFetch} />}
             {tab === "AUDIT_LOGS" && isAdmin && <AuditLogsView />}
             {tab === "USERS" && isAdmin && <UsersPage base={BASE_URL} actorId={user.empId} />}
             {tab === "CHANGE_PASSWORD" && <PasswordPage base={BASE_URL} onChanged={next => { setUser(next); setTab("DASHBOARD"); notify("Password changed."); }} onCancel={() => setTab("DASHBOARD")} />}
