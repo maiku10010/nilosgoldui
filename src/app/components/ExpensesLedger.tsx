@@ -1,14 +1,14 @@
 import { recordDayLabel } from "../../recordDay";
 import { SelectField, SelectOption } from "./ui/select";
 import { useSearchText, useViewParam } from "../viewState";
-import { useMemo, useState, type CSSProperties } from 'react';
+import { useMemo, useState } from 'react';
 import { ChevronDown, Download, PenSquare, Plus, Search, Trash2 } from 'lucide-react';
 import { Bar, BarChart, CartesianGrid, Cell, LabelList, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
-import { expenseCategories, expenseCategory, expenseCategoryColor, expenseTotals, expensesCsv, selectExpenses, type ExpenseRecord } from '../../expensesView';
+import { expenseCategories, expenseCategory, expenseTotals, expensesCsv, selectExpenses, type ExpenseRecord } from '../../expensesView';
 import { Button } from './ui/button';
-import { Badge } from './ui/badge';
 import { PageHeader } from './PageHeader';
-import { DropdownMenu, DropdownMenuTrigger, DropdownMenuContent, DropdownMenuCheckboxItem } from './ui/dropdown-menu';
+import { DropdownMenuCheckboxItem, DropdownMenuItem, DropdownMenuLabel } from './ui/dropdown-menu';
+import { RecordMenu, RecordOptions } from './RecordMenu';
 import { DateRangePicker } from './DateRangePicker';
 
 const money = (n: number, decimals = 2) => new Intl.NumberFormat('en-PH', { style: 'currency', currency: 'PHP', minimumFractionDigits: decimals, maximumFractionDigits: decimals }).format(n);
@@ -26,6 +26,7 @@ export function ExpensesLedger({ expenses, onAdd, onEdit, onDelete, payroll = fa
   const [start, setStart] = useViewParam<string>(prefix + "From", '', validDate);
   const [end, setEnd] = useViewParam<string>(prefix + "To", '', validDate);
   const [page, setPage] = useViewParam<number>(prefix + "Page", 1);
+  const [oldestFirst, setOldestFirst] = useViewParam<boolean>(prefix + "OldestFirst", false);
   const [size, setSize] = useViewParam<number>(prefix + "Size", 25, value => [10, 25, 50, 100].includes(value));
   const [showAllMonths, setShowAllMonths] = useViewParam<boolean>(prefix + "ShowAllMonths", false);
   const [collapsedDates, setCollapsedDates] = useState<Set<string>>(() => new Set());
@@ -45,8 +46,9 @@ export function ExpensesLedger({ expenses, onAdd, onEdit, onDelete, payroll = fa
   const pages = Math.max(1, Math.ceil(filtered.length / size));
   const current = Math.min(page, pages);
   const pageStart = (current - 1) * size;
+  const ordered = oldestFirst ? [...filtered].sort((a, b) => a.expDate.localeCompare(b.expDate)) : filtered;
   const dateGroups = new Map<string, ExpenseRecord[]>();
-  for (const row of filtered.slice(pageStart, pageStart + size)) {
+  for (const row of ordered.slice(pageStart, pageStart + size)) {
     const group = dateGroups.get(row.expDate);
     if (group) group.push(row);
     else dateGroups.set(row.expDate, [row]);
@@ -69,23 +71,22 @@ export function ExpensesLedger({ expenses, onAdd, onEdit, onDelete, payroll = fa
     setStart(`${key}-01`); setEnd(monthEnd(key)); setPage(1);
   };
   const download = () => {
-    const url = URL.createObjectURL(new Blob([expensesCsv(filtered)], { type: 'text/csv;charset=utf-8;' }));
+    const url = URL.createObjectURL(new Blob([expensesCsv(ordered)], { type: 'text/csv;charset=utf-8;' }));
     const link = document.createElement('a'); link.href = url; link.download = `${title.toLowerCase()}-${start || 'all'}-${end || 'dates'}.csv`; link.click();
     window.setTimeout(() => URL.revokeObjectURL(url), 1000);
   };
   return <div className="space-y-4">
-    <PageHeader title={title} description={payroll ? "Record payroll payments and review payment history. Payments also appear in Expenses." : "Track operating costs and workshop spending."} action={<div className="flex items-center gap-3"><span className="expense-total-pill" title={`Filtered total: ${money(total)}`}>Total {money(total, 0)}</span><Button onClick={onAdd}><Plus size={16} />{payroll ? "Record payment" : "Add expense"}</Button></div>} />
-    <div className="expense-filters">
-      <label className="expense-search"><Search size={16} aria-hidden="true" /><input type="search" aria-label={`Search ${entryName}s`} placeholder={`Search ${entryName}s…`} value={query} onChange={event => { setQuery(event.target.value); setPage(1); }} /></label>
-      {!payroll && <DropdownMenu><DropdownMenuTrigger asChild><Button variant="secondary">{categories.length ? `Categories (${categories.length})` : 'All categories'}<ChevronDown size={14} /></Button></DropdownMenuTrigger><DropdownMenuContent align="start">{options.map(category => <DropdownMenuCheckboxItem key={category} checked={categories.includes(category)} onSelect={event => event.preventDefault()} onCheckedChange={checked => { setCategories(previous => checked ? [...previous, category] : previous.filter(value => value !== category)); setPage(1); }}>{category}</DropdownMenuCheckboxItem>)}</DropdownMenuContent></DropdownMenu>}
-      <DateRangePicker startDate={start} endDate={end} onChange={(from, to) => { setStart(from); setEnd(to); setPage(1); }} label={payroll ? "Payment date range" : "Expense date range"} />
-      {(query || categories.length > 0 || start || end) && <Button variant="ghost" onClick={() => { setQuery(''); setCategories([]); setStart(''); setEnd(''); setPage(1); }}>Clear filters</Button>}
-      <Button variant="secondary" className="ml-auto" onClick={download} disabled={!filtered.length || invalidRange}><Download size={16} />Export CSV</Button>
-    </div>
-    {invalidRange && <p role="alert" className="text-sm text-danger">The end date must be on or after the start date.</p>}
+    <PageHeader title={title} description={payroll ? "Record payroll payments and review payment history. Payments also appear in Expenses." : "Track operating costs and workshop spending."} action={<div className="flex flex-wrap items-center gap-3">
+      <Button variant="secondary" onClick={download} disabled={!filtered.length || invalidRange}><Download size={16} />Export CSV</Button>
+      <Button onClick={onAdd}><Plus size={16} />{payroll ? "Record payment" : "Add expense"}</Button>
+    </div>} />
+    <section className="rounded-xl border border-border bg-card p-4" aria-label="Filtered total">
+      <div className="text-xs text-muted-foreground">Total {payroll ? "payments" : "expenses"}</div>
+      <div className="mt-1 text-xl font-semibold tabular-nums">{money(total)}</div>
+    </section>
     <section className="expense-month-chart" aria-label={`Monthly ${title.toLowerCase()} totals for the last 12 months`}>
       <div className="expense-month-chart-heading">
-        <div><span className="section-label">Monthly totals · select a month</span><p className="mt-1 text-xs text-muted-foreground">Last 12 months{payroll ? " · search applied" : " · categories and search applied"}{selectedMonth ? ` · Selected: ${displayDate(selectedMonth, true)}` : ''}</p></div>
+        <div><span className="text-sm font-semibold">Monthly totals</span><p className="mt-1 text-xs text-muted-foreground">Last 12 months · Select a month to filter entries{selectedMonth ? ` · Selected: ${displayDate(selectedMonth, true)}` : ''}</p></div>
         {hasMonthlyChartData && <label className="expense-month-toggle">Month
           <SelectField aria-label="Month" value={selectedMonth} onValueChange={value => { if (value) selectMonth(value); else { setStart(''); setEnd(''); setPage(1); } }}>
             <SelectOption value="">No month selected</SelectOption>
@@ -108,29 +109,70 @@ export function ExpensesLedger({ expenses, onAdd, onEdit, onDelete, payroll = fa
           </BarChart>
         </ResponsiveContainer></div>}
     </section>
-    <div className="expense-table-container" tabIndex={0} role="region" aria-label={`${title} entries grouped by date`}>
-      <table className="expense-table"><colgroup><col style={{ width: '20%' }} /><col style={{ width: '17%' }} /><col /><col style={{ width: '16%' }} /><col style={{ width: 80 }} /></colgroup><thead><tr><th scope="col">{payroll ? "Payment ID" : "Expense ID"}</th><th scope="col">Category</th><th scope="col">Description</th><th scope="col" className="expense-number">Amount</th><th scope="col" className="expense-actions-heading"><span className="sr-only">Actions</span></th></tr></thead>
-        {[...dateGroups].map(([date, rows]) => {
-          const expanded = !collapsedDates.has(date);
-          return <tbody key={date}>
-            <tr className="expense-day">
-              <th colSpan={3} scope="rowgroup">
-                <button type="button" className="expense-day-toggle" aria-expanded={expanded} onClick={() => toggleDate(date)}>
-                  <ChevronDown size={16} aria-hidden="true" />
-                  <span>{displayDate(date)}{filtered[pageStart - 1]?.expDate === date && <small> · continued</small>}</span>
-                </button>
-              </th>
-              <td className="expense-number"><span>Daily subtotal</span><strong>{money(daily.get(date) ?? 0)}</strong></td>
-              <td />
-            </tr>
-            {expanded && rows.map(row => {
-              const category = expenseCategory(row.category);
-              return <tr key={row.expenseId} className="expense-row"><td className="expense-id" title={row.expenseId}>{row.expenseId}</td><td><Badge className="expense-category" style={{ '--expense-color': expenseCategoryColor(category) } as CSSProperties}>{category}</Badge></td><td className="expense-description">{row.description || '—'}</td><td className="expense-number font-medium">{money(row.amount)}</td><td className="expense-actions-cell">{row.expenseId.startsWith('payroll-') ? <span className="text-xs text-muted-foreground">From payroll</span> : <div className="expense-actions"><Button variant="ghost" size="icon" title={`Edit ${entryName}`} aria-label={`Edit ${entryName} ${row.expenseId}`} onClick={() => onEdit(row)}><PenSquare size={16} /></Button><Button variant="ghost" size="icon" title={`Delete ${entryName}`} aria-label={`Delete ${entryName} ${row.expenseId}`} onClick={() => onDelete(row.expenseId)}><Trash2 size={16} /></Button></div>}</td></tr>;
-            })}
-          </tbody>;
-        })}
-        {!dateGroups.size && <tbody><tr><td colSpan={5} className="expense-empty">{expenses.length ? `No ${entryName}s match your filters.` : `No ${entryName}s recorded yet.`}</td></tr></tbody>}
-      </table>
+    <div className="record-panel">
+      <div className="record-toolbar">
+        <DateRangePicker startDate={start} endDate={end} onChange={(from, to) => { setStart(from); setEnd(to); setPage(1); }} label={payroll ? "Payment date range" : "Expense date range"} />
+        <div className="record-search relative">
+          <Search size={15} strokeWidth={1.5} aria-hidden="true" className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" />
+          <input type="search" aria-label={`Search ${entryName}s`} placeholder="Search..." value={query}
+            onChange={event => { setQuery(event.target.value); setPage(1); }}
+            className="h-9 w-full rounded-lg border border-border bg-card pl-9 pr-3 text-sm focus:outline-none focus:ring-1 focus:ring-ring" />
+        </div>
+        <div className="record-controls">
+          {!payroll && <RecordMenu label={categories.length ? `Filter (${categories.length})` : "Filter"} kind="filter">
+            <DropdownMenuLabel className="record-menu-label">Category</DropdownMenuLabel>
+            {options.map(category => <DropdownMenuCheckboxItem key={category} checked={categories.includes(category)}
+              onSelect={event => event.preventDefault()} onCheckedChange={checked => {
+                setCategories(previous => checked ? [...previous, category] : previous.filter(value => value !== category));
+                setPage(1);
+              }}>{category}</DropdownMenuCheckboxItem>)}
+          </RecordMenu>}
+          <RecordMenu label="Sort" kind="sort">
+            <RecordOptions label="By date" value={String(oldestFirst)} options={[["false", "Newest to oldest"], ["true", "Oldest to newest"]]}
+              onChange={value => { setOldestFirst(value === "true"); setPage(1); }} />
+          </RecordMenu>
+        </div>
+        {(query || categories.length > 0 || start || end) && <Button variant="ghost" className="record-action"
+          onClick={() => { setQuery(''); setCategories([]); setStart(''); setEnd(''); setPage(1); }}>Clear filters</Button>}
+      </div>
+      {invalidRange && <p role="alert" className="mb-3 text-sm text-danger">The end date must be on or after the start date.</p>}
+      <div className="expense-table-container record-table" tabIndex={0} role="region" aria-label={`${title} entries grouped by date`}>
+        <table className="expense-table">
+          <colgroup><col /><col style={{ width: '24%' }} /><col style={{ width: '20%' }} /><col style={{ width: 112 }} /></colgroup>
+          <thead><tr><th scope="col">Description</th><th scope="col">Category</th><th scope="col" className="expense-number">Amount</th><th scope="col"><span className="sr-only">Actions</span></th></tr></thead>
+          {[...dateGroups].map(([date, rows]) => {
+            const expanded = !collapsedDates.has(date);
+            return <tbody key={date}>
+              <tr className="expense-day">
+                <th colSpan={2} scope="rowgroup">
+                  <button type="button" className="expense-day-toggle" aria-expanded={expanded} onClick={() => toggleDate(date)}>
+                    <ChevronDown size={16} aria-hidden="true" />
+                    <span>{displayDate(date)}{ordered[pageStart - 1]?.expDate === date && <small> · continued</small>}</span>
+                  </button>
+                </th>
+                <td className="expense-number"><span>Daily subtotal</span><strong>{money(daily.get(date) ?? 0)}</strong></td>
+                <td />
+              </tr>
+              {expanded && rows.map(row => {
+                const category = expenseCategory(row.category);
+                return <tr key={row.expenseId} className="expense-row">
+                  <td className="expense-description"><span className="record-title">{row.description || '—'}</span><span className="record-meta">{row.expenseId}</span></td>
+                  <td className="expense-category-label">{category}</td>
+                  <td className="expense-number font-medium">{money(row.amount)}</td>
+                  <td><div className="record-actions">
+                    {row.expenseId.startsWith('payroll-') ? <span className="text-xs text-muted-foreground">From payroll</span> :
+                      <RecordMenu kind="actions" label={`Actions for ${entryName} ${row.expenseId}`}>
+                        <DropdownMenuItem onSelect={() => onEdit(row)}><PenSquare />Edit {entryName}</DropdownMenuItem>
+                        <DropdownMenuItem variant="destructive" onSelect={() => onDelete(row.expenseId)}><Trash2 />Delete {entryName}</DropdownMenuItem>
+                      </RecordMenu>}
+                  </div></td>
+                </tr>;
+              })}
+            </tbody>;
+          })}
+          {!dateGroups.size && <tbody><tr><td colSpan={4} className="expense-empty">{expenses.length ? `No ${entryName}s match your filters.` : `No ${entryName}s recorded yet.`}</td></tr></tbody>}
+        </table>
+      </div>
     </div>
     <div className="expense-pagination"><p>{filtered.length ? `${(current - 1) * size + 1}–${Math.min(current * size, filtered.length)} of ${filtered.length} ${entryName}s` : `0 ${entryName}s`}</p><span className="text-xs text-muted-foreground">Daily subtotals include all matching {entryName}s for that date.</span><div className="pagination-size">Rows per page <SelectField aria-label="Rows per page" value={size} onValueChange={value => { setSize(Number(value)); setPage(1); }}>{[10, 25, 50, 100].map(n => <SelectOption key={n} value={n}>{n}</SelectOption>)}</SelectField></div><Button variant="secondary" disabled={current <= 1} onClick={() => setPage(current - 1)}>Previous</Button><span>Page {current} of {pages}</span><Button variant="secondary" disabled={current >= pages} onClick={() => setPage(current + 1)}>Next</Button></div>
   </div>;

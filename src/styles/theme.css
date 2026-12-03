@@ -393,11 +393,7 @@ tr:focus-within > td > .inventory-item-actions { opacity: 1; pointer-events: aut
 .inventory-ledger td[colspan] > button { font-size: 14px; font-weight: 600; }
 .inventory-ledger td:last-child > span { display: block; white-space: normal; font-size: 11px; line-height: 1.4; }
 @media (max-width: 900px) { .inventory-stats-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
-.expense-total-pill { border-radius: 999px; background: var(--muted); border: 1px solid var(--border); padding: 7px 12px; font-size: 14px; font-weight: 500; white-space: nowrap; }
 .expense-filters { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
-.expense-search { display: flex; align-items: center; gap: 8px; min-width: 200px; flex: 1; height: 36px; padding: 0 12px; background: var(--card); border: 1px solid var(--border); border-radius: 6px; color: var(--muted-foreground); }
-.expense-search input { width: 100%; min-width: 0; background: transparent; color: var(--foreground); outline: none; font-size: 14px; }
-.expense-search:focus-within { outline: 2px solid var(--ring); outline-offset: 2px; }
 .expense-date { display: flex; align-items: center; gap: 8px; font-size: 12px; color: var(--muted-foreground); }
 .expense-date input { height: 36px; border: 1px solid var(--border); border-radius: 6px; padding: 0 8px; background: var(--card); color: var(--foreground); font-size: 14px; }
 .date-range-trigger { min-width: 220px; justify-content: space-between; font-size: 14px; }
@@ -415,13 +411,13 @@ tr:focus-within > td > .inventory-item-actions { opacity: 1; pointer-events: aut
 .expense-month-toggle input { accent-color: var(--primary); }
 .expense-month-chart-plot { height: 160px; margin-top: 8px; font-variant-numeric: tabular-nums; }
 .expense-month-chart-plot .recharts-bar-rectangle { cursor: pointer; }
-.expense-table-container { overflow-x: auto; border: 1px solid var(--border); border-radius: 10px; background: var(--card); }
+.expense-table-container { overflow-x: auto; }
 .expense-table-container:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
-.expense-table { width: 100%; min-width: 760px; table-layout: fixed; border-collapse: separate; border-spacing: 0; font-size: 14px; }
+.expense-table { width: 100%; min-width: 600px; table-layout: fixed; border-collapse: separate; border-spacing: 0; font-size: 12px; }
 .expense-table thead th { position: sticky; top: 0; z-index: 3; background: var(--card); height: 44px; font-size: 12px; font-weight: 500; color: var(--muted-foreground); text-align: left; padding: 12px 16px; border-bottom: 1px solid var(--border); }
-.expense-table td { padding: 10px 16px; border-bottom: 1px solid var(--border); }
+.expense-table td { padding: 12px 16px; border-bottom: 1px solid var(--record-divider); }
 .expense-table .expense-number { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; color: var(--foreground); }
-.expense-day > * { position: sticky; top: 44px; z-index: 2; background: var(--muted); border-bottom: 1px solid var(--border); }
+.expense-day > * { position: sticky; top: 44px; z-index: 2; background: var(--record-subtle); border-bottom: 1px solid var(--record-divider); }
 .expense-day th { padding: 0; text-align: left; }
 .expense-day-toggle { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 44px; padding: 8px 16px; cursor: pointer; text-align: left; font-weight: 600; }
 .expense-day-toggle:hover { background: color-mix(in oklch, var(--foreground) 6%, transparent); }
@@ -447,21 +443,13 @@ tr:focus-within > td > .inventory-item-actions { opacity: 1; pointer-events: aut
   .inquiry-table .inquiry-convert:active { transform: none; }
   .app-select-menu { animation: none; }
 }
-.expense-table .expense-id { color: var(--muted-foreground); font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.expense-table .expense-description { overflow-wrap: anywhere; }
-.expense-table .expense-category { max-width: 100%; white-space: normal; overflow-wrap: anywhere; }
-.expense-table .expense-actions-heading, .expense-table .expense-actions-cell { width: 80px; min-width: 80px; padding-inline: 8px; }
-.expense-actions { width: 64px; justify-content: flex-end; }
+.expense-table :is(.expense-description, .expense-category-label) { overflow-wrap: anywhere; }
+.record-panel .date-range-trigger { min-width: 0; max-width: 100%; }
 .expense-row:hover { background: var(--background); }
-.expense-actions { display: flex; gap: 4px; opacity: 0; }
-.expense-actions button { width: 32px; height: 32px; color: var(--muted-foreground); }
-.expense-row:hover .expense-actions, .expense-row:focus-within .expense-actions { opacity: 1; }
-.expense-actions button:last-child:hover { color: var(--danger); background: var(--danger-tint); }
 .table-row-actions { display: flex; align-items: center; gap: 4px; opacity: 0; transition: opacity 120ms ease; }
 .table-row-actions button { width: 32px; height: 32px; color: var(--muted-foreground); }
 tr:hover .table-row-actions, tr:focus-within .table-row-actions { opacity: 1; }
 .table-row-actions .row-action-delete:hover { color: var(--danger); background: var(--danger-tint); }
-.expense-actions button:last-child { color: var(--muted-foreground); }
 .expense-category { --expense-color: var(--muted-foreground); color: var(--expense-color); background: color-mix(in srgb, var(--expense-color) 10%, transparent); }
 .expense-category-0 { --expense-color: var(--category-payroll); }
 .expense-category-1 { --expense-color: var(--warning); }
@@ -584,7 +572,7 @@ tr:hover .table-row-actions, tr:focus-within .table-row-actions { opacity: 1; }
   .job-costing-field-grid { grid-template-columns: minmax(0, 1fr); }
   .job-costing-field-grid > .col-span-2 { grid-column: 1 / -1; }
 }
-@media (hover: none) { .expense-actions, .table-row-actions { opacity: 1; } }
+@media (hover: none) { .table-row-actions { opacity: 1; } }
 
 /* Keep approval notifications visible in expanded, collapsed, and mobile navigation. */
 .sidebar-nav-item:has(.approval-nav-badge) { padding-right: 36px; }
@@ -675,6 +663,7 @@ tr:hover .table-row-actions, tr:focus-within .table-row-actions { opacity: 1; }
 .record-table table { font-variant-numeric: tabular-nums; }
 .record-table thead, .record-table thead th { background: var(--record-subtle); color: var(--record-muted); }
 .record-table thead th { box-shadow: none; }
+.record-table .expense-table thead th { border-bottom-color: var(--record-divider); }
 .record-table tbody td { border-bottom-color: var(--record-divider); }
 .record-table :is(.inquiry-table th, .inquiry-table td), .sales-table-scroll.record-table :is(th, td) { border-inline: 0; border-top: 0; border-bottom: 1px solid var(--record-divider); }
 .sales-table-scroll.record-table table > tbody:last-child tr:last-child td { border-bottom: 0; }
