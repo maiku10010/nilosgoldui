@@ -1,3 +1,4 @@
+import { CircleCheck, CircleHelp, CircleX, Clock } from "lucide-react";
 import { sentenceCase } from "./ui/badge";
 
 const statusTones: Record<string, string> = {
@@ -8,10 +9,15 @@ const statusTones: Record<string, string> = {
 };
 
 const ledgerTones: Record<string, string> = {
-  approved: "warning", completed: "success", canceled: "danger", cancelled: "danger", overdue: "danger",
+  approved: "warning", completed: "success", canceled: "danger", cancelled: "danger", overdue: "danger", rejected: "danger",
 };
 
 export function StatusPill({ status, ledger = false }: { status: string; ledger?: boolean }) {
   const label = sentenceCase(status === "Released" ? "Taken / Released" : status);
-  return <span className={ledger ? "status-pill record-status" : "status-pill"} data-tone={(ledger ? ledgerTones[label.toLowerCase()] : undefined) ?? statusTones[label.toLowerCase()] ?? "neutral"}>{label}</span>;
+  const key = label.toLowerCase();
+  if (!ledger) return <span className="status-pill" data-tone={statusTones[key] ?? "neutral"}>{label}</span>;
+
+  const tone = ledgerTones[key] ?? statusTones[key];
+  const Icon = tone === "success" ? CircleCheck : tone === "danger" ? CircleX : tone ? Clock : CircleHelp;
+  return <span className="record-status"><Icon size={14} strokeWidth={1.75} aria-hidden="true" />{label}</span>;
 }

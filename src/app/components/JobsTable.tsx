@@ -9,12 +9,11 @@ import { ArrowUpDown, ChevronDown, ChevronUp, PenSquare, Search, Trash2 } from "
 import { Button } from "./ui/button";
 import { StatusPill } from "./StatusPill";
 import { Badge } from "./ui/badge";
-import { Tooltip, TooltipContent, TooltipTrigger } from "./ui/tooltip";
 import { jobId, jobType, selectJobs, type JobFilter, type JobSortKey, type JobTableRecord } from "../../jobsTable";
 
 const currency = (value: number) => new Intl.NumberFormat("en-PH", { style: "currency", currency: "PHP" }).format(value);
 const columns: { label: string; key: JobSortKey; numeric?: boolean }[] = [
-  { label: "Job ID", key: "jobId" }, { label: "Client", key: "clientName" }, { label: "Service type", key: "type" }, { label: "Staff", key: "staffName" },
+  { label: "Client", key: "clientName" }, { label: "Service type", key: "type" }, { label: "Staff", key: "staffName" },
   { label: "Selling price", key: "sellingPrice", numeric: true }, { label: "Total cost", key: "totalCost", numeric: true },
   { label: "Profit", key: "profit", numeric: true }, { label: "Margin", key: "marginPct", numeric: true }, { label: "Status", key: "status" },
 ];
@@ -35,7 +34,7 @@ export function JobsTable<T extends JobTableRecord>({ jobs, onEdit, onDelete, on
   const [filter, setFilter] = useViewParam<JobFilter>("jobStatus", "all", value => filters.some(item => item.value === value));
   const [typeFilter, setTypeFilter] = useViewParam<string>("jobType", "all", value => value === "all" || typeFilters.includes(value));
   const [missingCostsOnly, setMissingCostsOnly] = useViewParam<boolean>("jobMissingCosts", false);
-  const [sortKey, setSortKey] = useViewParam<JobSortKey>("jobSort", "jobId", value => columns.some(column => column.key === value));
+  const [sortKey, setSortKey] = useViewParam<JobSortKey>("jobSort", "jobId", value => value === "jobId" || columns.some(column => column.key === value));
   const [dateAscending, setDateAscending] = useViewParam<boolean>("jobDateAscending", false);
   const [ascending, setAscending] = useViewParam<boolean>("jobAscending", false);
   const [page, setPage] = useViewParam<number>("jobPage", 1);
@@ -81,21 +80,20 @@ export function JobsTable<T extends JobTableRecord>({ jobs, onEdit, onDelete, on
           <caption className="sr-only">Job costing. Expand a job to inspect its cost breakdown.</caption>
           <colgroup><col className="jobs-client-column" /><col className="jobs-type-column" /><col className="jobs-staff-column" />
             <col /><col /><col /><col className="jobs-margin-column" /><col className="jobs-status-column" /><col className="jobs-actions-column" /></colgroup>
-          <thead><tr>{columns.filter(column => column.key !== "jobId").map(column => <th key={column.key} scope="col"
-            aria-sort={(sortKey === column.key || (column.key === "clientName" && sortKey === "jobId")) ? ascending ? "ascending" : "descending" : "none"}>
+          <thead><tr>{columns.map(column => <th key={column.key} scope="col"
+            aria-sort={sortKey === column.key ? ascending ? "ascending" : "descending" : "none"}>
             <Button variant="ghost" className={`h-7 w-full gap-1 px-0 text-xs text-muted-foreground ${column.numeric ? "justify-end" : "justify-start"}`}
               onClick={() => toggleSort(column.key)}>
               {column.label}{sortKey === column.key ? ascending ? <ChevronUp size={14} aria-hidden="true" /> : <ChevronDown size={14} aria-hidden="true" /> : <ArrowUpDown size={14} aria-hidden="true" className="opacity-50" />}
             </Button>
-            {column.key === "clientName" && <button type="button" className="record-secondary-sort" onClick={() => toggleSort("jobId")}>Job ID {sortKey === "jobId" && (ascending ? "↑" : "↓")}</button>}
           </th>)}<th scope="col">Actions</th></tr></thead>
           <tbody>{result.rows.map((job, index) => {
             const id = jobId(job), isExpanded = expanded.has(job.jobCostId);
             const detailsId = `job-breakdown-${encodeURIComponent(job.jobCostId)}`;
             return <Fragment key={job.jobCostId}>
-              {(index === 0 || recordDay(result.rows[index - 1].jobDate) !== recordDay(job.jobDate)) && <tr className="record-day"><th colSpan={columns.length} scope="rowgroup">{recordDayLabel(recordDay(job.jobDate))}{index === 0 && result.continuedDay ? ' · continued' : ''}</th></tr>}
+              {(index === 0 || recordDay(result.rows[index - 1].jobDate) !== recordDay(job.jobDate)) && <tr className="record-day"><th colSpan={columns.length + 1} scope="rowgroup">{recordDayLabel(recordDay(job.jobDate))}{index === 0 && result.continuedDay ? ' · continued' : ''}</th></tr>}
               <tr>
-                <td><span className="record-title block truncate" title={job.clientName}>{job.clientName}</span><Tooltip><TooltipTrigger asChild><span className="job-id record-meta" tabIndex={0}>{id}</span></TooltipTrigger><TooltipContent>{id}</TooltipContent></Tooltip></td>
+                <td><span className="record-title block truncate" title={job.clientName}>{job.clientName}</span></td>
                 <td>{jobType(job)}</td>
                 <td>{job.staffName || "—"}</td>
                 <td className="text-right">{currency(job.sellingPrice)}</td>
@@ -120,7 +118,7 @@ export function JobsTable<T extends JobTableRecord>({ jobs, onEdit, onDelete, on
                   </RecordMenu>
                 </div></td>
               </tr>
-              {isExpanded && <tr id={detailsId} className="jobs-breakdown-row"><td colSpan={columns.length}>
+              {isExpanded && <tr id={detailsId} className="jobs-breakdown-row"><td colSpan={columns.length + 1}>
                 <section aria-label={`Cost breakdown for ${id}`} className="jobs-breakdown-card">
                   <h2>Cost breakdown</h2>
                   <div className="jobs-breakdown-grid">
@@ -132,7 +130,7 @@ export function JobsTable<T extends JobTableRecord>({ jobs, onEdit, onDelete, on
                 </section>
               </td></tr>}
             </Fragment>;
-          })}{!result.total && <tr><td colSpan={columns.length} className="py-12 text-center text-muted-foreground">No jobs match these filters.</td></tr>}</tbody>
+          })}{!result.total && <tr><td colSpan={columns.length + 1} className="py-12 text-center text-muted-foreground">No jobs match these filters.</td></tr>}</tbody>
         </table>
       </div>
     </div>
