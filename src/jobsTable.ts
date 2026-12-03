@@ -17,6 +17,9 @@ export const LOW_MARGIN_THRESHOLD = 30;
 export const isLowMargin = (margin: number | null) => margin !== null && margin < LOW_MARGIN_THRESHOLD;
 export const jobMargin = (job: JobTableRecord) => job.totalCost === 0 || job.sellingPrice <= 0 ? null : job.marginPct;
 export const jobId = (job: Pick<JobTableRecord, "invoiceId" | "jobCostId">) => formatInvoiceNumber(job.invoiceId || job.jobCostId);
+export function overdueDays(dueDay: string, today: string) {
+  return dueDay && today ? Math.max(0, (Date.parse(today) - Date.parse(dueDay)) / 86_400_000) : 0;
+}
 export const jobDueDate = (job: JobTableRecord) => jobGroup(job.status) === "inProgress" ? recordDay(job.deadline) : "";
 export const jobType = (job: JobTableRecord) => job.serviceType || job.sale?.serviceType || '—';
 export function jobGroup(status: string): JobFilter {
@@ -26,10 +29,11 @@ export function jobGroup(status: string): JobFilter {
   return 'all';
 }
 export function selectJobs<T extends JobTableRecord>(jobs: T[], options: {
-  query: string; filter: JobFilter; sortKey: JobSortKey; direction: 1 | -1; page: number; pageSize: number; type?: string; missingCostsOnly?: boolean; lowMarginOnly?: boolean;
+  query: string; filter: JobFilter; sortKey: JobSortKey; direction: 1 | -1; page: number; pageSize: number; type?: string; date?: string; missingCostsOnly?: boolean; lowMarginOnly?: boolean;
 }) {
   const query = options.query.trim().toLowerCase();
   const matching = jobs.filter(job => [jobId(job), job.invoiceId, job.jobCostId, job.clientName, jobType(job), job.empId ?? "", job.staffName ?? ""].some(value => value.toLowerCase().includes(query))
+    && (!options.date || options.date === 'all' || recordDay(job.jobDate) === options.date)
     && (!options.type || options.type === 'all' || jobType(job).toLowerCase() === options.type.toLowerCase()));
   const missingCostsCount = matching.filter(job => job.totalCost === 0).length;
   const visibleJobs = matching.filter(job => (!options.missingCostsOnly || job.totalCost === 0) && (!options.lowMarginOnly || isLowMargin(jobMargin(job))));

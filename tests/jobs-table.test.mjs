@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { selectJobs, jobId, jobGroup, jobType } from '../src/jobsTable.ts';
+import { selectJobs, jobId, jobGroup, jobType, overdueDays } from '../src/jobsTable.ts';
 const job = (id, overrides = {}) => ({ jobCostId: `internal-${id}`, invoiceId: `JOB-${id}`, clientName: `Client ${id}`, status: 'In Progress', goldUsed: 2, goldCostPerG: 500, goldCost: 1000, stoneCost: 0, laborCost: 100, sellingPrice: 2000, totalCost: 1100, profit: 900, marginPct: 45, sale: { serviceType: 'Repair' }, ...overrides });
 const options = { query: '', filter: 'all', sortKey: 'jobId', direction: 1, page: 1, pageSize: 10 };
 
@@ -117,4 +117,13 @@ test('due-date sorting uses delivery dates only for in-progress jobs', () => {
   const result = selectJobs(jobs, { ...options, sortKey: 'deadline' });
   assert.deepEqual(result.rows.map(jobId), ['JOB-3', 'JOB-1', 'JOB-2']);
   assert.equal(result.dayTotals.get('2026-12-03').count, 1);
+});
+
+test('date filter uses Manila dates and overdue counts calendar days', () => {
+  const jobs = [job(1, { jobDate: '2026-12-02T17:00:00Z' }), job(2, { jobDate: '2026-12-02' })];
+  assert.deepEqual(selectJobs(jobs, { ...options, date: '2026-12-03' }).rows.map(jobId), ['JOB-1']);
+  assert.equal(overdueDays('2026-11-21', '2026-12-03'), 12);
+  assert.equal(overdueDays('2026-12-03', '2026-12-03'), 0);
+  assert.equal(overdueDays('2026-12-04', '2026-12-03'), 0);
+  assert.equal(overdueDays('', '2026-12-03'), 0);
 });
