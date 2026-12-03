@@ -46,7 +46,7 @@ import { inventoryStockKey, summarizeInventory, groupInventory, sortInventorySto
 import { inquiryAgeDays, inquiryBucket, inquiryMatchesTab } from "../inquiryStatus";
 import { relativeTime } from "../relativeTime";
 import { approvalChanges, approvalFieldLabel, approvalValue } from "../approvalDiff";
-import { Sheet, SheetTrigger, SheetContent, SheetHeader, SheetTitle, SheetDescription } from "./components/ui/sheet";
+import { Sheet, SheetTrigger, SheetContent, SheetFooter, SheetHeader, SheetTitle, SheetDescription } from "./components/ui/sheet";
 import { DropdownMenu, DropdownMenuTrigger, DropdownMenuContent, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuItem } from "./components/ui/dropdown-menu";
 
 // ── config ─────────────────────────────────────────────────────────────────
@@ -543,6 +543,8 @@ function DailySalesView({ sales, jobCosts, onUpdate, onDelete, onJobs, isAdmin }
     if (tableScroll.current) tableScroll.current.scrollTop = 0;
   }, [currentPage, pageSize, typeFilter, unpaidOnly, query, startDate, endDate, sort]);
   const selectedSale = salesWithStaff.find(sale => sale.invoiceId === selectedInvoice);
+  const invoicePayments = selectedSale?.payments?.length ? selectedSale.payments
+    : selectedSale && selectedSale.payment > 0 ? [{ amount: selectedSale.payment, paidAt: selectedSale.date }] : [];
   const totalSales = filtered.reduce((sum, sale) => sum + sale.price, 0);
   const collected = filtered.reduce((sum, sale) => sum + sale.payment, 0);
   const outstanding = filtered.reduce((sum, sale) => sum + sale.balance, 0);
@@ -663,20 +665,60 @@ function DailySalesView({ sales, jobCosts, onUpdate, onDelete, onJobs, isAdmin }
       </table></div>
     </div>
     <div className="expense-pagination"><p role="status">Showing {visibleSales.length.toLocaleString()} of {filtered.length.toLocaleString()}</p><div className="pagination-size">Rows per page <SelectField aria-label="Rows per page" value={pageSize} onValueChange={value => { setPageSize(Number(value)); setPage(1); }}>{[10, 25, 50, 100].map(size => <SelectOption key={size} value={size}>{size}</SelectOption>)}</SelectField></div><Button variant="secondary" disabled={currentPage <= 1} onClick={() => setPage(currentPage - 1)}>Previous</Button><span>Page {currentPage} of {pages}</span><Button variant="secondary" disabled={currentPage >= pages} onClick={() => setPage(currentPage + 1)}>Next</Button></div>
-    <Sheet open={!!selectedSale} onOpenChange={open => { if (!open) setSelectedInvoice(null); }}><SheetContent side="right" className="w-full overflow-y-auto sm:max-w-md">
-      {selectedSale && <><SheetHeader className="border-b border-border pb-4 pr-10"><SheetTitle>Invoice {formatInvoiceNumber(selectedSale.invoiceId)}</SheetTitle><SheetDescription>{fmtDate(selectedSale.date)} · {sentenceCase(selectedSale.serviceType)}</SheetDescription></SheetHeader><div className="space-y-6 px-1">
-        {selectedSale.loyverseModifier && <p className="text-sm">Loyverse modifier <span className="font-medium">{selectedSale.loyverseModifier}</span></p>}
-        <p className="text-sm"><span className="text-muted-foreground">Staff</span> {selectedSale.staffName || (selectedSale.staffId ? "Name unavailable" : "Unassigned")}</p>
-        <div className="flex flex-wrap gap-2">
-          <Button variant="secondary" onClick={() => editSale(selectedSale)}><PenSquare size={16} />Edit sale</Button>
-          <Button variant="ghost" className="sales-delete" onClick={() => { setSelectedInvoice(null); onDelete(selectedSale.id); }}><Trash2 size={16} />Delete sale</Button>
-        </div>
-        <section><h3 className="text-sm font-semibold">Client information</h3><dl className="mt-3 space-y-3 text-sm"><div><dt className="text-xs text-muted-foreground">Client</dt><dd>{selectedSale.clientName || "—"}</dd></div><div><dt className="text-xs text-muted-foreground">Contact</dt><dd>{formatContact(selectedSale.contactNum)}</dd></div><div><dt className="text-xs text-muted-foreground">Email</dt><dd className="break-all">{selectedSale.email || "—"}</dd></div></dl></section>
-        <section><h3 className="text-sm font-semibold">Invoice summary</h3><dl className="mt-3 space-y-3 text-sm"><div className="flex justify-between gap-3"><dt className="text-muted-foreground">Total</dt><dd className="tabular-nums">{php(selectedSale.price)}</dd></div><div className="flex justify-between gap-3"><dt className="text-muted-foreground">Collected</dt><dd className="tabular-nums">{php(selectedSale.payment)}</dd></div><div className="flex justify-between gap-3"><dt className="text-muted-foreground">Balance</dt><dd>{balanceValue(selectedSale.balance)}</dd></div><div className="flex justify-between gap-3"><dt className="text-muted-foreground">Job status</dt><dd>{jobStatusControl(selectedSale)}</dd></div><div className="flex justify-between gap-3"><dt className="text-muted-foreground">Payment</dt><dd><StatusPill status={paymentStatus(selectedSale.price, selectedSale.payment)} ledger /></dd></div></dl></section>
-        <section><h3 className="text-sm font-semibold">Payment history</h3>{(selectedSale.payments?.length ? selectedSale.payments : selectedSale.payment > 0 ? [{ amount: selectedSale.payment, paidAt: selectedSale.date }] : []).length ? <ul className="mt-3 divide-y divide-border">{(selectedSale.payments?.length ? selectedSale.payments : selectedSale.payment > 0 ? [{ amount: selectedSale.payment, paidAt: selectedSale.date }] : []).map((payment, index) => <li key={`${payment.paidAt ?? "undated"}-${index}`} className="flex justify-between gap-3 py-3 text-sm"><span>{payment.paidAt ? fmtDate(payment.paidAt) : "Date unavailable"}</span><span className="font-medium tabular-nums">{php(payment.amount)}</span></li>)}</ul> : <p className="mt-3 text-sm text-muted-foreground">No payments recorded yet.</p>}</section>
-        <section><div className="flex items-center justify-between gap-3"><h3 className="text-sm font-semibold">Linked job costing</h3>{selectedJob && <Button variant="ghost" onClick={onJobs}>Open jobs</Button>}</div>{selectedJob ? <dl className="mt-3 space-y-3 rounded-lg border border-border bg-muted/30 p-3 text-sm"><div><dt className="text-xs text-muted-foreground">Job ID</dt><dd className="font-mono">{selectedJob.jobCostId}</dd></div><div><dt className="text-xs text-muted-foreground">Item</dt><dd>{selectedJob.itemName || "—"}</dd></div><div className="flex justify-between gap-3"><dt className="text-muted-foreground">Job cost</dt><dd className="tabular-nums">{php(selectedJob.totalCost)}</dd></div><div className="flex justify-between gap-3"><dt className="text-muted-foreground">Profit</dt><dd className="tabular-nums">{php(selectedJob.profit)}</dd></div></dl> : <p className="mt-3 text-sm text-muted-foreground">No linked job costing record.</p>}</section>
-      </div></>}
-    </SheetContent></Sheet>
+    <Sheet open={!!selectedSale} onOpenChange={open => { if (!open) setSelectedInvoice(null); }}>
+      <SheetContent className="record-drawer w-full sm:max-w-lg">
+        {selectedSale && <>
+          <SheetHeader className="record-drawer-header">
+            <SheetTitle className="text-xl">Invoice {formatInvoiceNumber(selectedSale.invoiceId)}</SheetTitle>
+            <SheetDescription>{fmtDate(selectedSale.date)} · {sentenceCase(selectedSale.serviceType)}</SheetDescription>
+            <div className="record-drawer-status"><StatusPill status={paymentStatus(selectedSale.price, selectedSale.payment)} ledger /></div>
+          </SheetHeader>
+          <div className="record-drawer-body">
+            <section className="record-drawer-summary">
+              <h3>Invoice summary</h3>
+              <dl className="record-drawer-fields">
+                <div className="record-drawer-total"><dt>Total</dt><dd>{php(selectedSale.price)}</dd></div>
+                <div><dt>Collected</dt><dd>{php(selectedSale.payment)}</dd></div>
+                <div><dt>Balance</dt><dd>{balanceValue(selectedSale.balance)}</dd></div>
+                <div><dt>Job status</dt><dd>{jobStatusControl(selectedSale)}</dd></div>
+              </dl>
+            </section>
+            <section>
+              <h3>Client information</h3>
+              <dl className="record-drawer-fields">
+                <div><dt>Client</dt><dd>{selectedSale.clientName || "—"}</dd></div>
+                <div><dt>Contact</dt><dd>{formatContact(selectedSale.contactNum)}</dd></div>
+                <div><dt>Email</dt><dd>{selectedSale.email || "—"}</dd></div>
+                <div><dt>Staff</dt><dd>{selectedSale.staffName || (selectedSale.staffId ? "Name unavailable" : "Unassigned")}</dd></div>
+                {selectedSale.loyverseModifier && <div><dt>Loyverse modifier</dt><dd>{selectedSale.loyverseModifier}</dd></div>}
+              </dl>
+            </section>
+            <section>
+              <h3>Payment history</h3>
+              {invoicePayments.length ? <ul className="record-drawer-payments">{invoicePayments.map((payment, index) =>
+                <li key={`${payment.paidAt ?? "undated"}-${index}`}><span>{payment.paidAt ? fmtDate(payment.paidAt) : "Date unavailable"}</span><strong>{php(payment.amount)}</strong></li>
+              )}</ul> : <p className="record-drawer-note">No payments recorded yet.</p>}
+            </section>
+            <section>
+              <div className="flex items-center justify-between gap-3">
+                <h3>Linked job costing</h3>
+                {selectedJob && <Button variant="ghost" className="record-action" onClick={onJobs}>Open jobs</Button>}
+              </div>
+              {selectedJob ? <dl className="record-drawer-fields">
+                <div><dt>Job ID</dt><dd>{selectedJob.jobCostId}</dd></div>
+                <div><dt>Item</dt><dd>{selectedJob.itemName || "—"}</dd></div>
+                <div><dt>Job cost</dt><dd>{php(selectedJob.totalCost)}</dd></div>
+                <div><dt>Profit</dt><dd>{php(selectedJob.profit)}</dd></div>
+              </dl> : <p className="record-drawer-note">No linked job costing record.</p>}
+            </section>
+          </div>
+          <SheetFooter className="record-drawer-footer">
+            <Button variant="ghost" className="record-action sales-delete" onClick={() => { setSelectedInvoice(null); onDelete(selectedSale.id); }}><Trash2 size={16} strokeWidth={1.5} />Delete sale</Button>
+            <Button variant="ghost" className="record-action record-action-active" onClick={() => editSale(selectedSale)}><PenSquare size={16} strokeWidth={1.5} />Edit sale</Button>
+          </SheetFooter>
+        </>}
+      </SheetContent>
+    </Sheet>
     {open && (
       <Modal title="Edit sale" onClose={closeModal} onSubmit={submit} submitLabel={isAdmin ? "Update sale" : "Request update"} isSubmitting={isSubmitting} submitDisabled={!paymentSummary.valid || !form.date || (!editingLoyverse && !form.empId)}
         footerNote={lastUpdateLoading ? "Loading last update…" : lastUpdateError ? "Last update unavailable" : lastUpdate ? <time dateTime={lastUpdate.createdAt} title={new Date(lastUpdate.createdAt).toLocaleString("en-PH", { dateStyle: "medium", timeStyle: "medium" })}>Last updated by {lastUpdate.actorRole.toLowerCase()} · {relativeTime(lastUpdate.createdAt)}</time> : "No update recorded"}>
@@ -1347,22 +1389,36 @@ function InquiriesView({ inquiries, onAdd, onUpdate, onDelete, onStartCosting }:
     </div>
     </Tabs.Root>
     <Sheet open={!!selectedInquiry} onOpenChange={open => { if (!open) setSelectedInquiry(null); }}>
-      <SheetContent side="right" className="w-full overflow-y-auto sm:max-w-md">
+      <SheetContent className="record-drawer w-full sm:max-w-lg">
         {selectedInquiry && <>
-          <SheetHeader className="border-b border-border pb-4 pr-10">
-            <SheetTitle>{selectedInquiry.customerName}</SheetTitle>
+          <SheetHeader className="record-drawer-header">
+            <SheetTitle className="text-xl">{selectedInquiry.customerName || selectedInquiry.inquiryId}</SheetTitle>
             <SheetDescription>{selectedInquiry.serviceType ?? selectedInquiry.category} · {recordDayLabel(selectedInquiry.date)}</SheetDescription>
+            <div className="record-drawer-status">
+              <StatusPill status={inquiryStatus(selectedInquiry)} ledger />
+              <InquiryPaymentPill paid={selectedInquiry.isFullyPaid} />
+            </div>
           </SheetHeader>
-          <div className="space-y-5 px-1">
-            <div className="flex flex-wrap gap-2"><InquiryPaymentPill paid={selectedInquiry.isFullyPaid} /><StatusPill status={inquiryStatus(selectedInquiry)} ledger /></div>
-            <dl className="space-y-4">
-              <div><dt className="text-xs text-muted-foreground">Contact</dt><dd className="mt-1 text-sm font-medium">{selectedInquiry.contactInfo || "—"}</dd></div>
-              <div><dt className="text-xs text-muted-foreground">Email</dt><dd className="mt-1 break-all text-sm font-medium">{selectedInquiry.email || "—"}</dd></div>
-              <div><dt className="text-xs text-muted-foreground">Details</dt><dd className="mt-1 whitespace-pre-wrap text-sm">{selectedInquiry.details || "No details provided."}</dd></div>
-              <div><dt className="text-xs text-muted-foreground">Quoted price</dt><dd className="mt-1 text-lg font-semibold tabular-nums">{php(selectedInquiry.quotedPrice)}</dd></div>
-            </dl>
-            {selectedInquiry.status === "Pending" && <Button variant="secondary" className="w-full" onClick={() => { const id = selectedInquiry.inquiryId; setSelectedInquiry(null); onStartCosting(id); }}>Convert to job</Button>}
+          <div className="record-drawer-body">
+            <section className="record-drawer-summary">
+              <h3>Quoted price</h3>
+              <p className="record-drawer-amount">{php(selectedInquiry.quotedPrice)}</p>
+            </section>
+            <section>
+              <h3>Client information</h3>
+              <dl className="record-drawer-fields">
+                <div><dt>Contact</dt><dd>{selectedInquiry.contactInfo || "—"}</dd></div>
+                <div><dt>Email</dt><dd>{selectedInquiry.email || "—"}</dd></div>
+              </dl>
+            </section>
+            <section>
+              <h3>Details</h3>
+              <p className="record-drawer-note whitespace-pre-wrap">{selectedInquiry.details || "No details provided."}</p>
+            </section>
           </div>
+          {selectedInquiry.status === "Pending" && <SheetFooter className="record-drawer-footer">
+            <Button variant="ghost" className="record-action record-action-active" onClick={() => { const id = selectedInquiry.inquiryId; setSelectedInquiry(null); onStartCosting(id); }}>Convert to job</Button>
+          </SheetFooter>}
         </>}
       </SheetContent>
     </Sheet>
