@@ -19,5 +19,5 @@ export function StatusPill({ status, ledger = false }: { status: string; ledger?
 
   const tone = ledgerTones[key] ?? statusTones[key];
   const Icon = tone === "success" ? CircleCheck : tone === "danger" ? CircleX : tone ? Clock : CircleHelp;
-  return <span className="record-status"><Icon size={14} strokeWidth={1.75} aria-hidden="true" />{label}</span>;
+  return <span className="record-status" data-tone={tone}><Icon size={14} strokeWidth={1.75} aria-hidden="true" />{label}</span>;
 }

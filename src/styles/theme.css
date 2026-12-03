@@ -708,6 +708,9 @@ tr:hover .table-row-actions, tr:focus-within .table-row-actions { opacity: 1; }
   white-space: nowrap;
 }
 .record-status svg { flex-shrink: 0; }
+.record-status[data-tone="success"] svg { color: light-dark(oklch(0.54 0.15 153), oklch(0.77 0.15 153)); }
+.record-status:is([data-tone="warning"], [data-tone="outstanding"]) svg { color: light-dark(oklch(0.58 0.16 58), oklch(0.80 0.15 69)); }
+.record-status[data-tone="danger"] svg { color: light-dark(oklch(0.52 0.20 18), oklch(0.76 0.16 18)); }
 @media (prefers-reduced-motion: no-preference) {
   .record-tabs button, .record-control, .record-action, .record-overflow { transition: transform 120ms cubic-bezier(0.23, 1, 0.32, 1); }
   .record-tabs button:active, .record-control:active, .record-action:active, .record-overflow:active { transform: scale(0.97); }
