@@ -1,3 +1,4 @@
+import { RecordMenu, RecordOptions } from "./components/RecordMenu";
 import { StatusPill } from "./components/StatusPill";
 import { formatInvoiceNumber } from "../invoiceNumber";
 import { readableError } from "../lib/readableError";
@@ -593,10 +594,10 @@ function DailySalesView({ sales, jobCosts, onUpdate, onDelete, onJobs, isAdmin }
   };
 
   const jobStatusControl = (sale: (typeof salesWithStaff)[number]) => {
-    const pill = <StatusPill status={sale.jobStatusSort} />;
+    const pill = <StatusPill status={sale.jobStatusSort} ledger />;
     if (!sale.jobCostId) return pill;
     return <span className="inline-flex" onClick={event => event.stopPropagation()} onKeyDown={event => event.stopPropagation()}>
-      <SelectField aria-label={`Job status for ${formatInvoiceNumber(sale.invoiceId)}`} title="Change job status" className="w-auto gap-1 px-1" triggerContent={pill} value={sale.jobStatus} disabled={updatingStatus !== null} onValueChange={value => changeJobStatus(sale, value)}>
+      <SelectField aria-label={`Job status for ${formatInvoiceNumber(sale.invoiceId)}`} title="Change job status" className="sales-status-trigger w-auto gap-1 px-1" triggerContent={pill} value={sale.jobStatus} disabled={updatingStatus !== null} onValueChange={value => changeJobStatus(sale, value)}>
         <SelectOption value="In Progress">In progress</SelectOption><SelectOption value="Ready for Pickup">Ready for pickup</SelectOption><SelectOption value="Released">Taken / Released</SelectOption><SelectOption value="Finished">Finished</SelectOption>
       </SelectField>
     </span>;
@@ -613,36 +614,54 @@ function DailySalesView({ sales, jobCosts, onUpdate, onDelete, onJobs, isAdmin }
       <div className="rounded-xl border border-border bg-card p-4"><div className="text-xs text-muted-foreground">Outstanding balance</div><div className="mt-1 text-xl font-semibold tabular-nums">{balanceValue(outstanding)}</div></div>
       <div className="rounded-xl border border-border bg-card p-4"><div className="text-xs text-muted-foreground">Number of invoices</div><div className="mt-1 text-xl font-semibold tabular-nums">{filtered.length.toLocaleString()}</div></div>
     </section>
-    <div className="flex flex-wrap items-center justify-between gap-3">
-      <div className="flex flex-wrap items-center gap-2">
-        <div className="flex flex-wrap gap-1" role="group" aria-label="Filter sales by type">
-          {categories.map(type => <Button key={type} variant={typeFilter === type ? "secondary" : "ghost"} aria-pressed={typeFilter === type} onClick={() => { setTypeFilter(type); setPage(1); }}>
-            {type}<span className="rounded bg-foreground/10 px-1.5 text-xs font-semibold tabular-nums text-foreground">{type === "All" ? matchingSales.length : matchingSales.filter(s => s.serviceType === type).length}</span>
-          </Button>)}
+    <div className="record-panel">
+      <div className="record-toolbar">
+        <div className="record-tabs" role="group" aria-label="Filter sales by payment">
+          <button type="button" aria-pressed={!unpaidOnly} onClick={() => { setUnpaidOnly(false); setPage(1); }}>All</button>
+          <button type="button" aria-pressed={unpaidOnly} onClick={() => { setUnpaidOnly(true); setPage(1); }}>Unpaid only</button>
         </div>
-        <Button variant={unpaidOnly ? "secondary" : "outline"} aria-pressed={unpaidOnly} onClick={() => { setUnpaidOnly(value => !value); setPage(1); }} className="rounded-full aria-pressed:border-ring/50">Unpaid only</Button>
+        <div className="record-search">
+          <SearchBar value={q} onChange={value => { setQ(value); setPage(1); }} placeholder="Search..." className="w-full" />
+        </div>
+        <div className="record-controls">
+          <RecordMenu label="Filter" kind="filter">
+            <RecordOptions label="Service type" value={typeFilter} options={categories.map(type => [type, type])}
+              onChange={type => { setTypeFilter(type); setPage(1); }} />
+          </RecordMenu>
+          <RecordMenu label="Sort" kind="sort">
+            <RecordOptions label="Alphabetically" value={sort.key === "clientName" ? String(sort.direction) : ""} options={[["1", "A to Z"], ["-1", "Z to A"]]}
+              onChange={direction => setSort({ key: "clientName", direction: direction === "1" ? 1 : -1 })} />
+            <RecordOptions label="By date" value={sort.key === "date" ? String(sort.direction) : ""} options={[["-1", "Newest to oldest"], ["1", "Oldest to newest"]]}
+              onChange={direction => setSort({ key: "date", direction: direction === "1" ? 1 : -1 })} />
+          </RecordMenu>
+        </div>
       </div>
-      <SearchBar value={q} onChange={value => { setQ(value); setPage(1); }} placeholder="Search sales…" />
+      <div ref={tableScroll} className="sales-table-scroll record-table" role="region" aria-label="Sales table" tabIndex={0}><table className="w-full min-w-[1020px] text-xs font-sans">
+        <thead className="sticky top-0 z-10"><tr>
+          <th className={thc} scope="col" aria-sort={["clientName", "contactNum"].includes(sort.key) ? sort.direction === 1 ? "ascending" : "descending" : "none"}><div className="record-header-pair"><button type="button" onClick={() => toggleSort("clientName")}>Client {sort.key === "clientName" && (sort.direction === 1 ? "↑" : "↓")}</button><button type="button" onClick={() => toggleSort("contactNum")}>Contact {sort.key === "contactNum" && (sort.direction === 1 ? "↑" : "↓")}</button></div></th>
+          {[[dateHeading, "date"], ["Invoice #", "invoiceId"], ["Service type", "serviceType"], ["Staff", "staffName"]].map(([h, k]) => <SortableHeader key={h} label={h} sortKey={k} sort={sort} onSort={toggleSort} />)}
+          {[["Total price", "price"], ["Collected", "payment"], ["Balance", "balance"]].map(([h, k]) => <SortableHeader key={h} label={h} sortKey={k} sort={sort} onSort={toggleSort} align="right" />)}
+          {showJobStatus && <SortableHeader label="Job status" sortKey="jobStatusSort" sort={sort} onSort={toggleSort} />}<SortableHeader label="Payment" sortKey="paymentStatusSort" sort={sort} onSort={toggleSort} /><th className={thc} scope="col"><span className="sr-only">Actions</span></th>
+        </tr></thead>
+        <tbody>{visibleSales.map(s => <TRow key={s.id} onClick={() => setSelectedInvoice(s.invoiceId)}>
+          <td className={tdc}><span className="record-title">{s.clientName}</span><span className="record-meta">{formatContact(s.contactNum)}</span></td>
+          <td className={tdc}>{fmtDate(s.date)}</td>
+          <td className={tdc + " text-muted-foreground"}>{formatInvoiceNumber(s.invoiceId)}</td>
+          <td className={tdc + " h-11 !py-1"}>{sentenceCase(s.serviceType)}</td>
+          <td className={tdc}>{s.staffName || "—"}</td>
+          <td className={tdr + " h-11 !py-1"}>{php(s.price)}</td><td className={tdr + " h-11 !py-1"}>{php(s.payment)}</td><td className={tdr + " h-11 !py-1"}>{balanceValue(s.balance)}</td>
+          {showJobStatus && <td className={tdc + " h-11 !py-1"}>{jobStatusControl(s)}</td>}
+          <td className={tdc + " h-11 !py-1"}><StatusPill status={s.paymentStatusSort} ledger /></td>
+          <td className={tdc}><div className="record-actions">
+            <Button variant="ghost" className="record-action" aria-label={`View invoice ${formatInvoiceNumber(s.invoiceId)}`} onClick={event => { event.stopPropagation(); setSelectedInvoice(s.invoiceId); }}>View details</Button>
+            <RecordMenu label={`Actions for invoice ${formatInvoiceNumber(s.invoiceId)}`} kind="actions">
+              <DropdownMenuItem onSelect={() => editSale(s)}><PenSquare />Edit invoice</DropdownMenuItem>
+              <DropdownMenuItem variant="destructive" onSelect={() => onDelete(s.id)}><Trash2 />Delete invoice</DropdownMenuItem>
+            </RecordMenu>
+          </div></td>
+        </TRow>)}{!visibleSales.length && <EmptyRow cols={showJobStatus ? 11 : 10} />}</tbody>
+      </table></div>
     </div>
-    <div ref={tableScroll} className="sales-table-scroll rounded-xl border border-border" role="region" aria-label="Sales table" tabIndex={0}><table className="w-full min-w-[1020px] text-xs font-sans">
-      <thead className="sticky top-0 z-10"><tr>
-        {[[dateHeading, "date"], ["Invoice #", "invoiceId"], ["Client", "clientName"], ["Contact", "contactNum"], ["Service type", "serviceType"], ["Staff", "staffName"]].map(([h, k]) => <SortableHeader key={h} label={h} sortKey={k} sort={sort} onSort={toggleSort} />)}
-        {[["Total price", "price"], ["Collected", "payment"], ["Balance", "balance"]].map(([h, k]) => <SortableHeader key={h} label={h} sortKey={k} sort={sort} onSort={toggleSort} align="right" />)}
-        {showJobStatus && <SortableHeader label="Job status" sortKey="jobStatusSort" sort={sort} onSort={toggleSort} />}<SortableHeader label="Payment" sortKey="paymentStatusSort" sort={sort} onSort={toggleSort} /><th className={thc} scope="col"><span className="sr-only">Actions</span></th>
-      </tr></thead>
-      <tbody>{visibleSales.map(s => <TRow key={s.id} onClick={() => setSelectedInvoice(s.invoiceId)}>
-        <td className={tdc + " h-11 !py-1"}>{fmtDate(s.date)}</td><td className={tdc + " h-11 !py-1 text-muted-foreground"}><Button variant="ghost" aria-label={`View invoice ${formatInvoiceNumber(s.invoiceId)}`} className="h-8 px-1 font-mono text-xs" onClick={event => { event.stopPropagation(); setSelectedInvoice(s.invoiceId); }}>{formatInvoiceNumber(s.invoiceId)}</Button></td><td className={tdc + " h-11 !py-1 font-medium"}>{s.clientName}</td><td className={tdc + " h-11 !py-1 text-muted-foreground"}>{formatContact(s.contactNum)}</td>
-        <td className={tdc + " h-11 !py-1"}>{sentenceCase(s.serviceType)}</td>
-        <td className={tdc}>{s.staffName || "—"}</td>
-        <td className={tdr + " h-11 !py-1"}>{php(s.price)}</td><td className={tdr + " h-11 !py-1"}>{php(s.payment)}</td><td className={tdr + " h-11 !py-1"}>{balanceValue(s.balance)}</td>
-        {showJobStatus && <td className={tdc + " h-11 !py-1"}>{jobStatusControl(s)}</td>}
-        <td className={tdc + " h-11 !py-1"}><StatusPill status={s.paymentStatusSort} /></td>
-        <td className={tdc + " h-11 !py-1"}><div className="sales-row-actions table-row-actions">
-          <Button variant="ghost" size="icon" aria-label={`Edit invoice ${formatInvoiceNumber(s.invoiceId)}`} onClick={event => { event.stopPropagation(); editSale(s); }} title="Edit"><PenSquare size={16} /></Button>
-          <Button variant="ghost" size="icon" className="sales-delete" aria-label={`Delete invoice ${formatInvoiceNumber(s.invoiceId)}`} onClick={event => { event.stopPropagation(); onDelete(s.id); }} title="Delete"><Trash2 size={16} /></Button>
-        </div></td>
-      </TRow>)}{!visibleSales.length && <EmptyRow cols={showJobStatus ? 12 : 11} />}</tbody>
-    </table></div>
     <div className="expense-pagination"><p role="status">Showing {visibleSales.length.toLocaleString()} of {filtered.length.toLocaleString()}</p><div className="pagination-size">Rows per page <SelectField aria-label="Rows per page" value={pageSize} onValueChange={value => { setPageSize(Number(value)); setPage(1); }}>{[10, 25, 50, 100].map(size => <SelectOption key={size} value={size}>{size}</SelectOption>)}</SelectField></div><Button variant="secondary" disabled={currentPage <= 1} onClick={() => setPage(currentPage - 1)}>Previous</Button><span>Page {currentPage} of {pages}</span><Button variant="secondary" disabled={currentPage >= pages} onClick={() => setPage(currentPage + 1)}>Next</Button></div>
     <Sheet open={!!selectedSale} onOpenChange={open => { if (!open) setSelectedInvoice(null); }}><SheetContent side="right" className="w-full overflow-y-auto sm:max-w-md">
       {selectedSale && <><SheetHeader className="border-b border-border pb-4 pr-10"><SheetTitle>Invoice {formatInvoiceNumber(selectedSale.invoiceId)}</SheetTitle><SheetDescription>{fmtDate(selectedSale.date)} · {sentenceCase(selectedSale.serviceType)}</SheetDescription></SheetHeader><div className="space-y-6 px-1">
@@ -653,7 +672,7 @@ function DailySalesView({ sales, jobCosts, onUpdate, onDelete, onJobs, isAdmin }
           <Button variant="ghost" className="sales-delete" onClick={() => { setSelectedInvoice(null); onDelete(selectedSale.id); }}><Trash2 size={16} />Delete sale</Button>
         </div>
         <section><h3 className="text-sm font-semibold">Client information</h3><dl className="mt-3 space-y-3 text-sm"><div><dt className="text-xs text-muted-foreground">Client</dt><dd>{selectedSale.clientName || "—"}</dd></div><div><dt className="text-xs text-muted-foreground">Contact</dt><dd>{formatContact(selectedSale.contactNum)}</dd></div><div><dt className="text-xs text-muted-foreground">Email</dt><dd className="break-all">{selectedSale.email || "—"}</dd></div></dl></section>
-        <section><h3 className="text-sm font-semibold">Invoice summary</h3><dl className="mt-3 space-y-3 text-sm"><div className="flex justify-between gap-3"><dt className="text-muted-foreground">Total</dt><dd className="tabular-nums">{php(selectedSale.price)}</dd></div><div className="flex justify-between gap-3"><dt className="text-muted-foreground">Collected</dt><dd className="tabular-nums">{php(selectedSale.payment)}</dd></div><div className="flex justify-between gap-3"><dt className="text-muted-foreground">Balance</dt><dd>{balanceValue(selectedSale.balance)}</dd></div><div className="flex justify-between gap-3"><dt className="text-muted-foreground">Job status</dt><dd>{jobStatusControl(selectedSale)}</dd></div><div className="flex justify-between gap-3"><dt className="text-muted-foreground">Payment</dt><dd><StatusPill status={paymentStatus(selectedSale.price, selectedSale.payment)} /></dd></div></dl></section>
+        <section><h3 className="text-sm font-semibold">Invoice summary</h3><dl className="mt-3 space-y-3 text-sm"><div className="flex justify-between gap-3"><dt className="text-muted-foreground">Total</dt><dd className="tabular-nums">{php(selectedSale.price)}</dd></div><div className="flex justify-between gap-3"><dt className="text-muted-foreground">Collected</dt><dd className="tabular-nums">{php(selectedSale.payment)}</dd></div><div className="flex justify-between gap-3"><dt className="text-muted-foreground">Balance</dt><dd>{balanceValue(selectedSale.balance)}</dd></div><div className="flex justify-between gap-3"><dt className="text-muted-foreground">Job status</dt><dd>{jobStatusControl(selectedSale)}</dd></div><div className="flex justify-between gap-3"><dt className="text-muted-foreground">Payment</dt><dd><StatusPill status={paymentStatus(selectedSale.price, selectedSale.payment)} ledger /></dd></div></dl></section>
         <section><h3 className="text-sm font-semibold">Payment history</h3>{(selectedSale.payments?.length ? selectedSale.payments : selectedSale.payment > 0 ? [{ amount: selectedSale.payment, paidAt: selectedSale.date }] : []).length ? <ul className="mt-3 divide-y divide-border">{(selectedSale.payments?.length ? selectedSale.payments : selectedSale.payment > 0 ? [{ amount: selectedSale.payment, paidAt: selectedSale.date }] : []).map((payment, index) => <li key={`${payment.paidAt ?? "undated"}-${index}`} className="flex justify-between gap-3 py-3 text-sm"><span>{payment.paidAt ? fmtDate(payment.paidAt) : "Date unavailable"}</span><span className="font-medium tabular-nums">{php(payment.amount)}</span></li>)}</ul> : <p className="mt-3 text-sm text-muted-foreground">No payments recorded yet.</p>}</section>
         <section><div className="flex items-center justify-between gap-3"><h3 className="text-sm font-semibold">Linked job costing</h3>{selectedJob && <Button variant="ghost" onClick={onJobs}>Open jobs</Button>}</div>{selectedJob ? <dl className="mt-3 space-y-3 rounded-lg border border-border bg-muted/30 p-3 text-sm"><div><dt className="text-xs text-muted-foreground">Job ID</dt><dd className="font-mono">{selectedJob.jobCostId}</dd></div><div><dt className="text-xs text-muted-foreground">Item</dt><dd>{selectedJob.itemName || "—"}</dd></div><div className="flex justify-between gap-3"><dt className="text-muted-foreground">Job cost</dt><dd className="tabular-nums">{php(selectedJob.totalCost)}</dd></div><div className="flex justify-between gap-3"><dt className="text-muted-foreground">Profit</dt><dd className="tabular-nums">{php(selectedJob.profit)}</dd></div></dl> : <p className="mt-3 text-sm text-muted-foreground">No linked job costing record.</p>}</section>
       </div></>}

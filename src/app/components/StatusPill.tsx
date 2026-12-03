@@ -7,7 +7,11 @@ const statusTones: Record<string, string> = {
   pending: "warning", "cash advance": "warning", "in progress": "warning", ongoing: "warning", "ready for pickup": "warning",
 };
 
-export function StatusPill({ status }: { status: string }) {
+const ledgerTones: Record<string, string> = {
+  approved: "warning", completed: "success", canceled: "danger", cancelled: "danger", overdue: "danger",
+};
+
+export function StatusPill({ status, ledger = false }: { status: string; ledger?: boolean }) {
   const label = sentenceCase(status === "Released" ? "Taken / Released" : status);
-  return <span className="status-pill" data-tone={statusTones[label.toLowerCase()] ?? "neutral"}>{label}</span>;
+  return <span className={ledger ? "status-pill record-status" : "status-pill"} data-tone={(ledger ? ledgerTones[label.toLowerCase()] : undefined) ?? statusTones[label.toLowerCase()] ?? "neutral"}>{label}</span>;
 }

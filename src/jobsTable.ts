@@ -21,7 +21,7 @@ export function jobGroup(status: string): JobFilter {
   return 'all';
 }
 export function selectJobs<T extends JobTableRecord>(jobs: T[], options: {
-  query: string; filter: JobFilter; sortKey: JobSortKey; direction: 1 | -1; page: number; pageSize: number; type?: string; missingCostsOnly?: boolean;
+  query: string; filter: JobFilter; sortKey: JobSortKey; direction: 1 | -1; page: number; pageSize: number; type?: string; missingCostsOnly?: boolean; dateAscending?: boolean;
 }) {
   const query = options.query.trim().toLowerCase();
   const matching = jobs.filter(job => [jobId(job), formatInvoiceNumber(jobId(job)), job.clientName, jobType(job), job.empId ?? "", job.staffName ?? ""].some(value => value.toLowerCase().includes(query))
@@ -36,7 +36,7 @@ export function selectJobs<T extends JobTableRecord>(jobs: T[], options: {
     : options.sortKey === 'marginPct' && job.totalCost === 0 ? null : job[options.sortKey] ?? null;
   const sorted = visibleJobs.filter(job => options.filter === 'all' || jobGroup(job.status) === options.filter).sort((a, b) => {
     const dayOrder = recordDay(b.jobDate).localeCompare(recordDay(a.jobDate));
-    if (dayOrder) return dayOrder;
+    if (dayOrder) return options.dateAscending ? -dayOrder : dayOrder;
     const left = value(a), right = value(b);
     // An unrecorded cost has no meaningful margin; keep it last in either direction.
     if (left === null || right === null) return left === right ? 0 : left === null ? 1 : -1;
