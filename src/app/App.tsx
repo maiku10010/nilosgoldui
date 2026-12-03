@@ -599,8 +599,8 @@ function DailySalesView({ sales, jobCosts, onUpdate, onDelete, onJobs, isAdmin }
     const pill = <StatusPill status={sale.jobStatusSort} ledger />;
     if (!sale.jobCostId) return pill;
     return <span className="inline-flex" onClick={event => event.stopPropagation()} onKeyDown={event => event.stopPropagation()}>
-      <SelectField aria-label={`Job status for ${formatInvoiceNumber(sale.invoiceId)}`} title="Change job status" className="sales-status-trigger w-auto gap-1 px-1" triggerContent={pill} value={sale.jobStatus} disabled={updatingStatus !== null} onValueChange={value => changeJobStatus(sale, value)}>
-        <SelectOption value="In Progress">In progress</SelectOption><SelectOption value="Ready for Pickup">Ready for pickup</SelectOption><SelectOption value="Released">Taken / Released</SelectOption><SelectOption value="Finished">Finished</SelectOption>
+      <SelectField aria-label={`Job status for ${formatInvoiceNumber(sale.invoiceId)}`} title="Change job status" className="sales-status-trigger" menuClassName="record-menu sales-status-menu" triggerContent={pill} value={sale.jobStatus} disabled={updatingStatus !== null} onValueChange={value => changeJobStatus(sale, value)}>
+        {["In Progress", "Ready for Pickup", "Released", "Finished"].map(status => <SelectOption key={status} value={status}><StatusPill status={status} ledger /></SelectOption>)}
       </SelectField>
     </span>;
   };

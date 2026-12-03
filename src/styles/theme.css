@@ -638,7 +638,7 @@ tr:hover .table-row-actions, tr:focus-within .table-row-actions { opacity: 1; }
   outline: 2px solid var(--record-indigo);
   outline-offset: 2px;
 }
-.record-menu[data-slot="dropdown-menu-content"] {
+.record-menu:is([data-slot="dropdown-menu-content"], [data-slot="select-content"]) {
   min-width: 10rem;
   padding: 4px;
   border: 1px solid light-dark(rgb(0 0 0 / 10%), rgb(255 255 255 / 14%));
@@ -670,7 +670,21 @@ tr:hover .table-row-actions, tr:focus-within .table-row-actions { opacity: 1; }
 .record-header-pair { display: grid; justify-items: start; gap: 2px; }
 .record-header-pair button { text-align: left; cursor: pointer; }
 .record-header-pair button:last-child { font-size: 11px; }
-.sales-status-trigger[data-slot="select-trigger"] { height: auto; min-height: 28px; padding-block: 0; border-color: transparent; box-shadow: none; }
+.sales-status-trigger[data-slot="select-trigger"] {
+  width: auto;
+  height: 28px;
+  gap: 6px;
+  padding: 0 8px 0 12px;
+  border: 1px solid light-dark(rgb(0 0 0 / 12%), rgb(255 255 255 / 16%));
+  border-radius: 999px;
+  background: transparent;
+  box-shadow: none;
+}
+.sales-status-trigger[data-slot="select-trigger"]:is(:hover, [data-state="open"]) { background: var(--muted); }
+.sales-status-trigger > svg { width: 14px; height: 14px; }
+.sales-status-trigger .record-status, .sales-status-menu .record-status { border: 0; padding: 0; }
+.record-menu.sales-status-menu { min-width: 11rem; padding: 0; }
+.sales-status-menu [role="option"] { border-radius: 8px; min-height: 32px; }
 .record-table tbody tr:last-child td { border-bottom: 0; }
 .record-table tbody tr:hover { background: var(--record-subtle); }
 .record-table .jobs-table { min-width: 1250px; }

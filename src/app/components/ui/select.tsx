@@ -203,16 +203,17 @@ type SelectFieldProps = Omit<React.ComponentProps<typeof Select>, "value" | "def
     defaultValue?: string;
     placeholder?: string;
     triggerContent?: React.ReactNode;
+    menuClassName?: string;
     children: React.ReactNode;
   };
 
-function SelectField({ value, defaultValue, onValueChange, className, placeholder, triggerContent, children, title, id, "aria-label": label, "aria-describedby": describedBy, "aria-invalid": invalid, ...props }: SelectFieldProps) {
+function SelectField({ value, defaultValue, onValueChange, className, placeholder, triggerContent, menuClassName, children, title, id, "aria-label": label, "aria-describedby": describedBy, "aria-invalid": invalid, ...props }: SelectFieldProps) {
   const encode = (option: string | number | undefined) => option === undefined ? undefined : option === "" && !placeholder ? emptyOption : String(option);
   return <Select {...props} value={encode(value)} defaultValue={encode(defaultValue)} onValueChange={option => onValueChange?.(option === emptyOption ? "" : option)}>
     <SelectTrigger aria-label={label} aria-describedby={describedBy} aria-invalid={invalid} id={id} className={className} title={title}>
       {triggerContent ?? <SelectValue placeholder={placeholder} />}
     </SelectTrigger>
-    <SelectContent>{children}</SelectContent>
+    <SelectContent className={menuClassName}>{children}</SelectContent>
   </Select>;
 }
 
