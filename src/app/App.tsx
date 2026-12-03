@@ -569,13 +569,13 @@ function DailySalesView({ sales, jobCosts, onUpdate, onDelete, onJobs, isAdmin }
       if (!editingId) throw new Error("Finish an approved job costing to create a Daily Sales entry.");
       const price = Number(form.price); const payment = Number(form.payment);
       if (form.email.trim() && !isValidEmail(form.email)) throw new Error("Enter a valid customer email address.");
-      if ((!editingLoyverse || form.contactNum) && !isValidPHContact(form.contactNum)) throw new Error("Enter a valid Philippine contact number (11 digits starting with 09).");
+      if (form.contactNum && !isValidPHContact(form.contactNum)) throw new Error("Enter a valid Philippine contact number (11 digits starting with 09).");
       if (!Number.isFinite(price) || price <= 0 || !Number.isFinite(payment) || payment < 0 || payment > price) throw new Error("Payment must be zero or greater and no greater than the total price.");
       const response = await apiFetch(`${BASE_URL}/sales/${encodeURIComponent(editingId)}`, {
         method: "PUT", headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           invoiceId: form.invoiceId, date: form.date, serviceType: form.serviceType, price,
-          payment, ...(form.empId !== salesWithStaff.find(sale => sale.invoiceId === editingId)?.staffId ? { empId: form.empId } : {}), clientName: titleCase(form.clientName), ...(!editingLoyverse || form.contactNum ? { contactNum: form.contactNum } : {}), email: form.email.trim()
+          payment, ...(form.empId !== salesWithStaff.find(sale => sale.invoiceId === editingId)?.staffId ? { empId: form.empId } : {}), clientName: titleCase(form.clientName), contactNum: form.contactNum, email: form.email.trim()
         })
       });
       const saved = await response.json();
@@ -727,7 +727,7 @@ function DailySalesView({ sales, jobCosts, onUpdate, onDelete, onJobs, isAdmin }
           <div className="grid grid-cols-2 gap-4">
             <FF label="Invoice #"><input aria-label="Invoice number" className={ic} value={formatInvoiceNumber(form.invoiceId)} readOnly /></FF>
             <FF label="Client name"><input aria-label="Client name" className={ic} value={form.clientName} readOnly /></FF>
-            <div className="col-span-2"><FF label="Contact #"><ContactInput className={ic} value={form.contactNum} onChange={contactNum => setForm(f => ({ ...f, contactNum }))} required={!editingLoyverse} /></FF></div>
+            <div className="col-span-2"><FF label="Contact #"><ContactInput className={ic} value={form.contactNum} onChange={contactNum => setForm(f => ({ ...f, contactNum }))} /></FF></div>
           </div>
         </fieldset>
         <fieldset className="sale-edit-group" disabled={isSubmitting}><legend>Payment</legend>
@@ -1276,7 +1276,7 @@ function InquiriesView({ inquiries, onAdd, onUpdate, onDelete, onStartCosting }:
       quotedPrice: parseFloat(form.quotedPrice) || 0, isFullyPaid: form.isFullyPaid, status: form.status
     };
     try {
-      if (!isValidPHContact(form.contactInfo)) throw new Error("Enter a valid Philippine contact number (11 digits starting with 09).");
+      if (form.contactInfo && !isValidPHContact(form.contactInfo)) throw new Error("Enter a valid Philippine contact number (11 digits starting with 09).");
       if (form.email && !isValidEmail(form.email)) throw new Error("Enter a valid email address.");
       const response = await apiFetch(`${BASE_URL}/inquiries${editingId ? `/${encodeURIComponent(editingId)}` : ""}`, {
         method: editingId ? "PUT" : "POST", headers: { "Content-Type": "application/json" },
@@ -1494,7 +1494,7 @@ function InquiriesView({ inquiries, onAdd, onUpdate, onDelete, onStartCosting }:
               </div>}
             </div>
           </FF>
-          <FF label="Contact Info"><ContactInput className={ic} value={form.contactInfo} onChange={contactInfo => setForm(f => ({ ...f, contactInfo }))} required /></FF>
+          <FF label="Contact Info"><ContactInput className={ic} value={form.contactInfo} onChange={contactInfo => setForm(f => ({ ...f, contactInfo }))} /></FF>
           <FF label="Email for receipt / pickup"><input type="email" className={ic} value={form.email} onChange={e => setForm(f => ({ ...f, email: e.target.value }))} placeholder="customer@example.com" /></FF>
           <FF label="Service type">
             <SelectField value={form.category} onValueChange={category => setForm(f => ({ ...f, category }))} required aria-label="Service type" placeholder="Select a service type">
