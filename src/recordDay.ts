@@ -10,6 +10,6 @@ export function recordDay(value?: string): string {
   return `${part('year')}-${part('month')}-${part('day')}`;
 }
 
-export function recordDayLabel(day: string, includeYear = true): string {
-  return day ? new Date(`${day}T00:00:00`).toLocaleDateString('en-PH', { month: 'short', day: 'numeric', year: includeYear ? 'numeric' : undefined }) : 'Date unavailable';
+export function recordDayLabel(day: string): string {
+  return day ? new Date(`${day}T00:00:00`).toLocaleDateString('en-PH', { month: 'short', day: 'numeric', year: 'numeric' }) : 'Date unavailable';
 }

@@ -96,10 +96,3 @@ export function jobMaterialSource(inventory: GoldMovement[], job: { jobCostId: s
   return silver ? sources.find(source => source.category === "SILVER" && source.stockItemName.trim().toLowerCase() === silver.itemName.trim().toLowerCase())
     : sources.find(source => source.category === "GOLD" && source.karat === job.goldKarat);
 }
-
-export function materialRateDiscount(price: string, karat: number | null | undefined, rate24k: number | null) {
-  const entered = Number(price);
-  if (!karat || karat < 10 || karat > 24 || !rate24k || rate24k <= 0 || !Number.isFinite(entered) || entered <= 0) return null;
-  const reference = rate24k * karat / 24;
-  return entered <= reference * 0.8 ? Math.round((1 - entered / reference) * 100) : null;
-}

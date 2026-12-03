@@ -8,9 +8,6 @@ import { PayrollView } from "./components/PayrollView";
 import { quotedLaborCost, changeCostingService, optionalCostValue, applyInquiryToCosting } from "../costingForm";
 import { SERVICE_RULES, stripDisallowedFields, getInquiryServiceType, type ServiceType } from "../lib/serviceRules";
 import { JobsTable } from "./components/JobsTable";
-import { JobMarginPill } from "./components/JobMarginPill";
-import { isLowMargin, jobId, LOW_MARGIN_THRESHOLD } from "../jobsTable";
-import { SidebarMenuBadge } from "./components/ui/sidebar";
 import { FinishSaleModal } from "./components/FinishSaleModal";
 import { ExpensesLedger } from "./components/ExpensesLedger";
 import { expenseCategories, expenseCategory, expenseCategoryColor } from "../expensesView";
@@ -25,7 +22,7 @@ import { DatePicker } from "./components/DatePicker";
 import { CurrencyInput } from "./components/CurrencyInput";
 import { salePaymentSummary } from "../moneyInput";
 import { paymentStatus, isSalesRecord, pickupLabel } from "../saleStatus";
-import { materialRateDiscount, costingSummary, goldStockError, goldStockSources, jobMaterialSource, gramsToMilligrams, milligramsToGrams, materialStockWarning } from "../goldStock";
+import { costingSummary, goldStockError, goldStockSources, jobMaterialSource, gramsToMilligrams, milligramsToGrams, materialStockWarning } from "../goldStock";
 import { roundTwo } from "../rounding";
 import { BrowserRouter, Link, useLocation, useNavigate } from "react-router";
 import * as Tabs from "@radix-ui/react-tabs";
@@ -92,6 +89,7 @@ function ConfirmationDialog({ request, onClose }: { request: ConfirmationRequest
 }
 
 // ── formatters ─────────────────────────────────────────────────────────────
+const marginVariant = (margin: number) => margin >= 50 ? "success" : margin >= 25 ? "warning" : "danger";
 
 const php = (n: number) =>
   "₱" + n.toLocaleString("en-PH", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -148,7 +146,7 @@ const normalizeJobCost = (row: any): JobCost => {
   const summary = costingSummary(String(row.goldUsed ?? 0), String(row.goldScrap ?? 0), String(goldCostPerG), String(row.stoneCost ?? 0), String(row.laborCost ?? 0), String(sellingPrice), serviceType);
   const goldCost = summary.goldCost;
   const totalCost = roundTwo(summary.total + numeric(row.otherCost));
-  return { hasInquiryQuote: row.inquiry?.quotedPrice != null, quotedPrice: row.inquiry?.quotedPrice != null ? numeric(row.inquiry.quotedPrice) : numeric(sale?.price ?? sellingPrice), serviceType, jobDate: row.jobDate ? String(row.jobDate) : undefined, jobCostId: String(row.jobCostId ?? ""), invoiceId: String(row.invoiceId ?? sale?.invoiceId ?? ""), clientName: String(row.clientName ?? sale?.client?.clientName ?? row.inquiry?.customerName ?? ""), itemName: row.itemName ?? "", deadline: row.deadline || row.deliveryDate ? String(row.deadline || row.deliveryDate).slice(0, 10) : "", empId: row.empId, staffName: row.employee?.empName, inquiryId: row.inquiryId ?? row.inquiry?.inquiryId, status: statusLabel(row.status), sale: sale ? normalizeSale(sale) : undefined, goldUsed: rules.gold ? numeric(row.goldUsed) : 0, goldScrap: rules.scrap ? numeric(row.goldScrap) : 0, customerGold: row.customerGold === true, goldKarat: row.goldKarat == null ? null : numeric(row.goldKarat), goldCostPerG, commissionGoldRate: row.commissionGoldRate == null ? null : numeric(row.commissionGoldRate), goldCost, stoneCost: rules.stone && row.stoneCost != null ? roundTwo(numeric(row.stoneCost)) : null, laborCost: roundTwo(numeric(row.laborCost)), totalCost, sellingPrice, profit: roundTwo(sellingPrice - totalCost), marginPct: roundTwo(sellingPrice ? ((sellingPrice - totalCost) / sellingPrice) * 100 : 0) };
+  return { hasInquiryQuote: row.inquiry?.quotedPrice != null, quotedPrice: row.inquiry?.quotedPrice != null ? numeric(row.inquiry.quotedPrice) : numeric(sale?.price ?? sellingPrice), serviceType, jobDate: row.jobDate ? String(row.jobDate) : undefined, jobCostId: String(row.jobCostId ?? ""), invoiceId: String(row.invoiceId ?? sale?.invoiceId ?? ""), clientName: String(row.clientName ?? sale?.client?.clientName ?? row.inquiry?.customerName ?? ""), itemName: row.itemName ?? "", deadline: row.deadline || row.deliveryDate ? String(row.deadline ?? row.deliveryDate).slice(0, 10) : "", empId: row.empId, staffName: row.employee?.empName, inquiryId: row.inquiryId ?? row.inquiry?.inquiryId, status: statusLabel(row.status), sale: sale ? normalizeSale(sale) : undefined, goldUsed: rules.gold ? numeric(row.goldUsed) : 0, goldScrap: rules.scrap ? numeric(row.goldScrap) : 0, customerGold: row.customerGold === true, goldKarat: row.goldKarat == null ? null : numeric(row.goldKarat), goldCostPerG, commissionGoldRate: row.commissionGoldRate == null ? null : numeric(row.commissionGoldRate), goldCost, stoneCost: rules.stone && row.stoneCost != null ? roundTwo(numeric(row.stoneCost)) : null, laborCost: roundTwo(numeric(row.laborCost)), totalCost, sellingPrice, profit: roundTwo(sellingPrice - totalCost), marginPct: roundTwo(sellingPrice ? ((sellingPrice - totalCost) / sellingPrice) * 100 : 0) };
 };
 const isJobInventoryMovement = (entry: InvEntry) => Boolean(entry.jobCostId && ["GOLD", "SILVER", "SCRAP"].includes(entry.category));
 const normalizeInventory = (row: any): InvEntry => ({ id: row.referenceId, jobCostId: row.jobCostId ?? null, date: apiDate(row.updatedAt ?? row.date), referenceId: row.referenceId, itemName: row.itemName ?? row.referenceId, category: row.category ?? "GOLD", goldKarat: (row.sourceKarat ?? row.goldKarat) == null ? null : numeric(row.sourceKarat ?? row.goldKarat), quantityIn: numeric(row.quantityIn ?? row.goldIn), quantityOut: numeric(row.quantityOut ?? row.goldOut), quantityLoss: numeric(row.quantityLoss ?? row.scraps ?? row.scrap), balance: numeric(row.balance ?? row.totalGold), unit: row.unit ?? "grams", unitPrice: row.unitPrice == null ? null : numeric(row.unitPrice) });
@@ -206,10 +204,6 @@ function viewHref(destination: Tab, search: string, requestId?: string) {
   const params = new URLSearchParams(search);
   if (destination === "DASHBOARD") params.delete("view");
   else params.set("view", destination.toLowerCase().replaceAll("_", "-"));
-  if (destination !== "DAILY_SALES") {
-    params.delete("invoice");
-    params.delete("invoiceJob");
-  }
   if (requestId) params.set("request", requestId);
   else params.delete("request");
   return "?" + params.toString();
@@ -453,9 +447,7 @@ function DailySalesView({ sales, jobCosts, onUpdate, onDelete, onJobs, isAdmin }
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(50);
   const [unpaidOnly, setUnpaidOnly] = useState(false);
-  const [selectedInvoice, setSelectedInvoice] = useViewParam("invoice", "");
-  const [selectedInvoiceJob, setSelectedInvoiceJob] = useViewParam("invoiceJob", "");
-  const closeInvoice = () => { setSelectedInvoice(""); setSelectedInvoiceJob(""); };
+  const [selectedInvoice, setSelectedInvoice] = useState<string | null>(null);
   const tableScroll = useRef<HTMLDivElement>(null);
   const [updatingStatus, setUpdatingStatus] = useState<string | null>(null);
   const changeJobStatus = async (sale: Sale, jobStatus: string) => {
@@ -549,9 +541,7 @@ function DailySalesView({ sales, jobCosts, onUpdate, onDelete, onJobs, isAdmin }
   useEffect(() => {
     if (tableScroll.current) tableScroll.current.scrollTop = 0;
   }, [currentPage, pageSize, typeFilter, unpaidOnly, query, startDate, endDate, sort]);
-  const saleByInvoice = selectedInvoice ? salesWithStaff.find(sale => sale.invoiceId === selectedInvoice)
-    ?? salesWithStaff.find(sale => formatInvoiceNumber(sale.invoiceId) === formatInvoiceNumber(selectedInvoice)) : undefined;
-  const selectedSale = saleByInvoice ?? (selectedInvoiceJob ? salesWithStaff.find(sale => sale.jobCostId === selectedInvoiceJob) : undefined);
+  const selectedSale = salesWithStaff.find(sale => sale.invoiceId === selectedInvoice);
   const totalSales = filtered.reduce((sum, sale) => sum + sale.price, 0);
   const collected = filtered.reduce((sum, sale) => sum + sale.payment, 0);
   const outstanding = filtered.reduce((sum, sale) => sum + sale.balance, 0);
@@ -596,7 +586,7 @@ function DailySalesView({ sales, jobCosts, onUpdate, onDelete, onJobs, isAdmin }
   };
 
   const editSale = (sale: (typeof salesWithStaff)[number]) => {
-    setSelectedInvoice("");
+    setSelectedInvoice(null);
     setEditingId(sale.invoiceId);
     setForm({ invoiceId: sale.invoiceId, empId: sale.staffId, date: sale.date, clientName: sale.clientName, contactNum: sale.contactNum, email: sale.email ?? "", serviceType: sale.serviceType, price: String(sale.price), payment: String(sale.payment) });
     setOpen(true);
@@ -654,18 +644,18 @@ function DailySalesView({ sales, jobCosts, onUpdate, onDelete, onJobs, isAdmin }
       </TRow>)}{!visibleSales.length && <EmptyRow cols={showJobStatus ? 12 : 11} />}</tbody>
     </table></div>
     <div className="expense-pagination"><p role="status">Showing {visibleSales.length.toLocaleString()} of {filtered.length.toLocaleString()}</p><div className="pagination-size">Rows per page <SelectField aria-label="Rows per page" value={pageSize} onValueChange={value => { setPageSize(Number(value)); setPage(1); }}>{[10, 25, 50, 100].map(size => <SelectOption key={size} value={size}>{size}</SelectOption>)}</SelectField></div><Button variant="secondary" disabled={currentPage <= 1} onClick={() => setPage(currentPage - 1)}>Previous</Button><span>Page {currentPage} of {pages}</span><Button variant="secondary" disabled={currentPage >= pages} onClick={() => setPage(currentPage + 1)}>Next</Button></div>
-    <Sheet open={!!selectedSale} onOpenChange={open => { if (!open) closeInvoice(); }}><SheetContent side="right" className="w-full overflow-y-auto sm:max-w-md">
+    <Sheet open={!!selectedSale} onOpenChange={open => { if (!open) setSelectedInvoice(null); }}><SheetContent side="right" className="w-full overflow-y-auto sm:max-w-md">
       {selectedSale && <><SheetHeader className="border-b border-border pb-4 pr-10"><SheetTitle>Invoice {formatInvoiceNumber(selectedSale.invoiceId)}</SheetTitle><SheetDescription>{fmtDate(selectedSale.date)} · {sentenceCase(selectedSale.serviceType)}</SheetDescription></SheetHeader><div className="space-y-6 px-1">
         {selectedSale.loyverseModifier && <p className="text-sm">Loyverse modifier <span className="font-medium">{selectedSale.loyverseModifier}</span></p>}
         <p className="text-sm"><span className="text-muted-foreground">Staff</span> {selectedSale.staffName || (selectedSale.staffId ? "Name unavailable" : "Unassigned")}</p>
         <div className="flex flex-wrap gap-2">
           <Button variant="secondary" onClick={() => editSale(selectedSale)}><PenSquare size={16} />Edit sale</Button>
-          <Button variant="ghost" className="sales-delete" onClick={() => { closeInvoice(); onDelete(selectedSale.id); }}><Trash2 size={16} />Delete sale</Button>
+          <Button variant="ghost" className="sales-delete" onClick={() => { setSelectedInvoice(null); onDelete(selectedSale.id); }}><Trash2 size={16} />Delete sale</Button>
         </div>
         <section><h3 className="text-sm font-semibold">Client information</h3><dl className="mt-3 space-y-3 text-sm"><div><dt className="text-xs text-muted-foreground">Client</dt><dd>{selectedSale.clientName || "—"}</dd></div><div><dt className="text-xs text-muted-foreground">Contact</dt><dd>{formatContact(selectedSale.contactNum)}</dd></div><div><dt className="text-xs text-muted-foreground">Email</dt><dd className="break-all">{selectedSale.email || "—"}</dd></div></dl></section>
         <section><h3 className="text-sm font-semibold">Invoice summary</h3><dl className="mt-3 space-y-3 text-sm"><div className="flex justify-between gap-3"><dt className="text-muted-foreground">Total</dt><dd className="tabular-nums">{php(selectedSale.price)}</dd></div><div className="flex justify-between gap-3"><dt className="text-muted-foreground">Collected</dt><dd className="tabular-nums">{php(selectedSale.payment)}</dd></div><div className="flex justify-between gap-3"><dt className="text-muted-foreground">Balance</dt><dd>{balanceValue(selectedSale.balance)}</dd></div><div className="flex justify-between gap-3"><dt className="text-muted-foreground">Job status</dt><dd>{jobStatusControl(selectedSale)}</dd></div><div className="flex justify-between gap-3"><dt className="text-muted-foreground">Payment</dt><dd><StatusPill status={paymentStatus(selectedSale.price, selectedSale.payment)} /></dd></div></dl></section>
         <section><h3 className="text-sm font-semibold">Payment history</h3>{(selectedSale.payments?.length ? selectedSale.payments : selectedSale.payment > 0 ? [{ amount: selectedSale.payment, paidAt: selectedSale.date }] : []).length ? <ul className="mt-3 divide-y divide-border">{(selectedSale.payments?.length ? selectedSale.payments : selectedSale.payment > 0 ? [{ amount: selectedSale.payment, paidAt: selectedSale.date }] : []).map((payment, index) => <li key={`${payment.paidAt ?? "undated"}-${index}`} className="flex justify-between gap-3 py-3 text-sm"><span>{payment.paidAt ? fmtDate(payment.paidAt) : "Date unavailable"}</span><span className="font-medium tabular-nums">{php(payment.amount)}</span></li>)}</ul> : <p className="mt-3 text-sm text-muted-foreground">No payments recorded yet.</p>}</section>
-        <section><div className="flex items-center justify-between gap-3"><h3 className="text-sm font-semibold">Linked job costing</h3>{selectedJob && <Button variant="ghost" onClick={onJobs}>Open jobs</Button>}</div>{selectedJob ? <dl className="mt-3 space-y-3 rounded-lg border border-border bg-muted/30 p-3 text-sm"><div><dt className="text-xs text-muted-foreground">Job ID</dt><dd className="font-mono">{jobId(selectedJob)}</dd></div><div><dt className="text-xs text-muted-foreground">Item</dt><dd>{selectedJob.itemName || "—"}</dd></div><div className="flex justify-between gap-3"><dt className="text-muted-foreground">Job cost</dt><dd className="tabular-nums">{php(selectedJob.totalCost)}</dd></div><div className="flex justify-between gap-3"><dt className="text-muted-foreground">Profit</dt><dd className="tabular-nums">{php(selectedJob.profit)}</dd></div></dl> : <p className="mt-3 text-sm text-muted-foreground">No linked job costing record.</p>}</section>
+        <section><div className="flex items-center justify-between gap-3"><h3 className="text-sm font-semibold">Linked job costing</h3>{selectedJob && <Button variant="ghost" onClick={onJobs}>Open jobs</Button>}</div>{selectedJob ? <dl className="mt-3 space-y-3 rounded-lg border border-border bg-muted/30 p-3 text-sm"><div><dt className="text-xs text-muted-foreground">Job ID</dt><dd className="font-mono">{selectedJob.jobCostId}</dd></div><div><dt className="text-xs text-muted-foreground">Item</dt><dd>{selectedJob.itemName || "—"}</dd></div><div className="flex justify-between gap-3"><dt className="text-muted-foreground">Job cost</dt><dd className="tabular-nums">{php(selectedJob.totalCost)}</dd></div><div className="flex justify-between gap-3"><dt className="text-muted-foreground">Profit</dt><dd className="tabular-nums">{php(selectedJob.profit)}</dd></div></dl> : <p className="mt-3 text-sm text-muted-foreground">No linked job costing record.</p>}</section>
       </div></>}
     </SheetContent></Sheet>
     {open && (
@@ -772,9 +762,6 @@ function JobCostingView({ isAdmin, jobCosts, inquiries, inventory, goldRate, sel
   const scrapWeight = rules.scrap ? form.goldScrap : "";
   const stockError = rules.gold ? goldStockError(form.goldUsed, scrapWeight, selectedGoldSource, customerGold || !sourceInUse) : "";
   const live = costingSummary(form.goldUsed, form.goldScrap, form.goldCostPerG, form.stoneCost, laborCostInput, form.sellingPrice, form.serviceType);
-  const materialKarat = selectedGoldSource?.karat ?? (!form.goldSourceId ? existingJob?.goldKarat : null);
-  const rateDiscount = rules.gold && !customerGold && selectedGoldSource?.category !== "SILVER"
-    ? materialRateDiscount(form.goldCostPerG, materialKarat, goldRate) : null;
   const requiresMaterialRate = rules.gold && !!selectedGoldSource;
   const missingSource = goldSourceRequired && !form.goldSourceId;
   const missingWeight = rules.gold && sourceInUse && !form.goldUsed.trim();
@@ -785,8 +772,7 @@ function JobCostingView({ isAdmin, jobCosts, inquiries, inventory, goldRate, sel
   const materialsEntered = !rules.gold || (!stockError && !missingRate && (
     Boolean(form.goldUsed.trim() || scrapWeight.trim() || (rules.stone && form.stoneCost.trim()))
   ));
-  const showProfit = materialsEntered && validSellingPrice;
-  const liveMargin = showProfit && live.total !== 0 && live.margin !== null ? roundTwo(live.margin) : null;
+  const liveMargin = materialsEntered && validSellingPrice ? live.margin : null;
   const weightError = stockError && !missingSource && (form.goldSourceId || form.goldUsed.trim() || scrapWeight.trim()) ? stockError : "";
   const saveHint = missingSource && missingWeight ? "Select a material source and enter grams used."
     : missingSource ? "Select a material source."
@@ -821,7 +807,7 @@ function JobCostingView({ isAdmin, jobCosts, inquiries, inventory, goldRate, sel
       setCostFormError("Enter valid costs and a selling price greater than zero.");
       setIsSubmitting(false); submittingRef.current = false; return;
     }
-    if (form.deadline && form.deadline !== existingJob?.deadline && form.deadline < todayISO()) {
+    if (form.deadline && form.deadline < todayISO()) {
       setCostFormError("Delivery date must be today or later.");
       setIsSubmitting(false); submittingRef.current = false; return;
     }
@@ -851,7 +837,7 @@ function JobCostingView({ isAdmin, jobCosts, inquiries, inventory, goldRate, sel
   };
   return (
     <div className="space-y-4">
-      <PageHeader title="Jobs" description="Manage job costs and workshop progress." action={<Button variant="primary" asChild><Link to="?view=inquiries"><Plus size={13} />New job costing</Link></Button>} />
+      <PageHeader title="Jobs" description="Manage job costs and workshop progress." action={<Button variant="primary" asChild><Link to="?view=inquiries"><Plus size={13} />Cost an inquiry</Link></Button>} />
       <JobsTable jobs={jobCosts} onEdit={editJob} onDelete={onDelete} onApprove={onApprove} canApprove={job => isAdmin || !job.invoiceId.startsWith("LV-")} onReady={onReady} onFinish={finishJob} />
 
       {finishTarget && <FinishSaleModal key={finishTarget.jobCostId} job={finishTarget} inventory={inventory} onClose={() => setFinishTarget(null)} onFinish={materials => onFinish(finishTarget, materials)} />}
@@ -906,9 +892,7 @@ function JobCostingView({ isAdmin, jobCosts, inquiries, inventory, goldRate, sel
                 </FF>
                 {rules.scrap && <FF label="Material scrap (g, optional)"><input aria-label="Material scrap in grams" aria-describedby={stockWarning ? "cost-gold-warning" : undefined} type="text" inputMode="decimal" className={ic} value={form.goldScrap} onChange={e => updateGold({ goldScrap: e.target.value })} /></FF>}
                 {stockWarning && <p id="cost-gold-warning" className="cost-margin-warning col-span-2 m-0" role="status">{stockWarning}</p>}
-                <FF label={requiresMaterialRate ? "Material cost per gram" : "Material cost per gram (optional)"} helper={form.serviceType === "Custom" ? "Used to calculate the cost of material and scrap." : undefined}><CurrencyInput className={ic} value={form.goldCostPerG} onChange={goldCostPerG => updateGold({ goldCostPerG })} required={requiresMaterialRate} aria-describedby={rateDiscount !== null ? "cost-material-rate-warning" : undefined} />
-                  {rateDiscount !== null && <p id="cost-material-rate-warning" className="cost-margin-warning mt-2" role="status">{rateDiscount}% below today’s {materialKarat}K rate</p>}
-                </FF>
+                <FF label={requiresMaterialRate ? "Material cost per gram" : "Material cost per gram (optional)"} helper={form.serviceType === "Custom" ? "Used to calculate the cost of material and scrap." : undefined}><CurrencyInput className={ic} value={form.goldCostPerG} onChange={goldCostPerG => updateGold({ goldCostPerG })} required={requiresMaterialRate} /></FF>
                 {form.serviceType === "Custom" && <FF label="Gold rate for commission (optional)" helper="Used to calculate commission on remaining gold.">
                   <CurrencyInput className={ic} value={form.commissionGoldRate} onChange={commissionGoldRate => updateGold({ commissionGoldRate })} />
                   {goldRate != null && <Button variant="secondary" size="sm" className="mt-2 text-xs" onClick={() => updateGold({ commissionGoldRate: goldRate.toFixed(2) })}>Use today’s 24K rate</Button>}
@@ -935,10 +919,10 @@ function JobCostingView({ isAdmin, jobCosts, inquiries, inventory, goldRate, sel
               {rules.stone && <div className="cost-summary-detail"><dt>Stone</dt><dd>{form.stoneCost.trim() ? php(Number(form.stoneCost)) : "—"}</dd></div>}
               {rules.labor && <div className="cost-summary-detail"><dt>Labor</dt><dd>{laborCostInput ? php(Number(laborCostInput)) : "—"}</dd></div>}
               <div className="cost-summary-total"><dt>Total cost</dt><dd>{materialsEntered ? php(live.total) : "—"}</dd></div>
-              <div><dt>Profit</dt><dd className={!showProfit ? "text-muted-foreground" : live.profit < 0 ? "text-danger" : ""}>{showProfit ? php(live.profit) : "—"}</dd></div>
-              <div><dt>Margin</dt><dd><JobMarginPill margin={liveMargin} /></dd></div>
+              <div><dt>Profit</dt><dd className={liveMargin === null ? "text-muted-foreground" : live.profit < 0 ? "text-warning" : "text-success"}>{liveMargin === null ? "—" : php(live.profit)}</dd></div>
+              <div><dt>Margin</dt><dd>{liveMargin === null ? <span className="text-muted-foreground">—</span> : <Badge variant={marginVariant(liveMargin)}>{pct(liveMargin)}</Badge>}</dd></div>
             </dl>
-            {isLowMargin(liveMargin) && <p className="cost-margin-warning" role="status">Margin is below {LOW_MARGIN_THRESHOLD}%. Review your selling price.</p>}
+            {liveMargin !== null && liveMargin < 30 && <p className="cost-margin-warning" role="status">Margin is below 30%. Review your selling price.</p>}
           </aside>
         </div>
       </Modal>}
@@ -1109,7 +1093,7 @@ function GoldInventoryView({ inventory, goldRate, onAdd, onUpdate, onDelete, isA
           <td className={tdc}><div className="inventory-item-actions flex items-center gap-2">{isAdmin && <Button variant="ghost" size="icon" aria-label={`Edit item ${product.itemName}`} title="Edit item details" onClick={() => editDetails(product)}><PenSquare size={16} /></Button>}<Button variant="ghost" size="icon" aria-label={`Add stock for ${product.itemName}`} title="Add stock change" onClick={() => addMovement(product.key)}><Plus size={16} /></Button></div></td>
         </tr>
         {expanded.has(product.key) && <tr className="inventory-child-header"><th colSpan={3}>Movement</th><th>In ({product.unit === "grams" ? "g" : product.unit})</th><th>Out ({product.unit === "grams" ? "g" : product.unit})</th><th>Loss ({product.unit === "grams" ? "g" : product.unit})</th><th>Balance ({product.unit === "grams" ? "g" : product.unit})</th><th>Actions</th></tr>}
-        {expanded.has(product.key) && product.movements.map(e => <TRow key={e.id} onClick={isJobInventoryMovement(e) ? undefined : () => edit(e)}><td className={tdc} colSpan={3}>{fmtDate(e.date)} · <span className="text-primary-text/80">{e.category === "SCRAP" && e.jobCostId ? formatInvoiceNumber(e.jobCostId) : e.referenceId}</span>{e.category === "SCRAP" && <Badge variant="neutral" className="ml-2">{e.goldKarat == null ? "Source karat unknown" : `${e.goldKarat}K source`}</Badge>}</td><td className={tdr}>{e.quantityIn ? `+${e.quantityIn}` : "—"}</td><td className={tdr}>{e.quantityOut ? `-${e.quantityOut}` : "—"}</td><td className={tdr}>{e.quantityLoss || "—"}</td><td className={tdr + " text-primary-text font-semibold"}>{e.balance}</td><td className={tdc}>{isJobInventoryMovement(e) ? <span className="text-xs text-muted-foreground" title="Edit the linked job costing to adjust this movement">From job costing</span> : <div className="table-row-actions"><Button variant="ghost" size="icon" aria-label="Edit inventory entry" type="button" onClick={event => { event.stopPropagation(); edit(e); }} title="Edit"><PenSquare size={16} /></Button><Button variant="ghost" size="icon" className="row-action-delete" aria-label="Delete stock movement" type="button" onClick={event => { event.stopPropagation(); onDelete(e.id); }} title="Delete"><Trash2 size={16} /></Button></div>}</td></TRow>)}
+        {expanded.has(product.key) && product.movements.map(e => <TRow key={e.id} onClick={isJobInventoryMovement(e) ? undefined : () => edit(e)}><td className={tdc} colSpan={3}>{fmtDate(e.date)} · <span className="text-primary-text/80">{e.category === "SCRAP" && e.jobCostId ? e.jobCostId : e.referenceId}</span>{e.category === "SCRAP" && <Badge variant="neutral" className="ml-2">{e.goldKarat == null ? "Source karat unknown" : `${e.goldKarat}K source`}</Badge>}</td><td className={tdr}>{e.quantityIn ? `+${e.quantityIn}` : "—"}</td><td className={tdr}>{e.quantityOut ? `-${e.quantityOut}` : "—"}</td><td className={tdr}>{e.quantityLoss || "—"}</td><td className={tdr + " text-primary-text font-semibold"}>{e.balance}</td><td className={tdc}>{isJobInventoryMovement(e) ? <span className="text-xs text-muted-foreground" title="Edit the linked job costing to adjust this movement">From job costing</span> : <div className="table-row-actions"><Button variant="ghost" size="icon" aria-label="Edit inventory entry" type="button" onClick={event => { event.stopPropagation(); edit(e); }} title="Edit"><PenSquare size={16} /></Button><Button variant="ghost" size="icon" className="row-action-delete" aria-label="Delete stock movement" type="button" onClick={event => { event.stopPropagation(); onDelete(e.id); }} title="Delete"><Trash2 size={16} /></Button></div>}</td></TRow>)}
       </Fragment>)}{!visibleProducts.length && <EmptyRow cols={10} />}</tbody>
     </TableWrap></section>
     {deleteProduct && <Modal title={`Delete a movement for ${titleCase(deleteProduct.itemName)}`} onClose={() => setDeleteProductKey(null)} submitLabel="Continue" submitDisabled={!deleteMovementId} onSubmit={event => {
@@ -1523,7 +1507,7 @@ function RecordDetails({ title, record, onClose }: { title: string; record: Reco
       <dl className="grid grid-cols-1 gap-3 sm:grid-cols-2">
         {entries.map(([key, value]) => <div key={key} className="rounded-lg bg-muted/50 p-3">
           <dt className="mb-1 text-xs font-medium section-label text-muted-foreground">{key === "staffName" ? "Staff" : sentenceCase(key.replace(/([A-Z])/g, " $1"))}</dt>
-          <dd className="break-words text-sm font-medium">{/status/i.test(key) ? <StatusPill status={String(value ?? "Unknown")} /> : /^(invoiceId|jobCostId)$/.test(key) ? formatInvoiceNumber(String(value ?? "—")) : /(?:date|deadline)$/i.test(key) ? fmtDate(String(value ?? "")) : typeof value === "number" && /price|cost|profit|amount|balance|payment/i.test(key) ? php(value) : String(value ?? "—")}</dd>
+          <dd className="break-words text-sm font-medium">{/status/i.test(key) ? <StatusPill status={String(value ?? "Unknown")} /> : key === "invoiceId" ? formatInvoiceNumber(String(value ?? "—")) : /(?:date|deadline)$/i.test(key) ? fmtDate(String(value ?? "")) : typeof value === "number" && /price|cost|profit|amount|balance|payment/i.test(key) ? php(value) : String(value ?? "—")}</dd>
         </div>)}
       </dl>
     </section>
@@ -2168,7 +2152,7 @@ function AppContent() {
       className="sidebar-nav-item">
       <Icon size={18} className="shrink-0" aria-hidden="true" />
       {!sidebarCollapsed && <span>{TAB_LABELS[destination]}</span>}
-      {count > 0 && <SidebarMenuBadge className="approval-nav-badge" aria-hidden="true">{count}</SidebarMenuBadge>}
+      {count > 0 && <span className="approval-nav-badge" aria-hidden="true">{count}</span>}
     </Link></Button>;
   };
 
@@ -2232,7 +2216,7 @@ function AppContent() {
 
             {tab === "DASHBOARD" && <Dashboard sales={sales} jobCosts={jobCosts} expenses={expenses} loading={dataLoading} error={dataError} isAdmin={isAdmin} goldRate={goldRate} goldStock={goldStock} goldLoading={goldLoading} goldStale={goldInfo?.stale ?? true} loadApprovals={loadDashboardApprovals} onJobs={() => setTab("JOB_COSTING")} approvalsHref={id => viewHref("APPROVALS", search, id)} onRetry={() => setReloadKey(k => k + 1)} onView={(title, record) => setViewRecord({ title, record })} />}
             {tab === "DAILY_SALES" && <DailySalesView isAdmin={isAdmin} sales={sales.filter(isSalesRecord)} jobCosts={jobCosts} onJobs={() => setTab("JOB_COSTING")} onUpdate={s => { setSales(p => p.map(item => item.invoiceId === s.invoiceId ? s : s.clientId && item.clientId === s.clientId ? { ...item, email: s.email } : item)); setReloadKey(k => k + 1); }} onDelete={id => deleteFromApi("sales", id, () => { const removed = sales.find(item => item.invoiceId === id); const linkedJob = jobCosts.find(item => item.jobCostId === removed?.jobCostId); setSales(p => p.filter(item => item.invoiceId !== id)); if (removed?.jobCostId) setJobCosts(p => p.filter(item => item.jobCostId !== removed.jobCostId)); if (linkedJob?.inquiryId) setInquiries(p => p.map(i => i.inquiryId === linkedJob.inquiryId ? { ...i, status: "Pending" } : i)); })} />}
-            {tab === "JOB_COSTING" && <JobCostingView isAdmin={isAdmin} goldRate={goldInfo && !goldInfo.stale && recordDay(goldInfo.updatedAt) === recordDay(new Date().toISOString()) ? goldRate : null} jobCosts={jobCosts} inquiries={inquiries} inventory={inventory} selectedInquiryId={selectedInquiryForCosting} clearSelectedInquiry={() => setSelectedInquiryForCosting(null)} onAdd={j => { setReloadKey(k => k + 1); setJobCosts(p => [j, ...p]); if (j.sale) setSales(p => [j.sale!, ...p.filter(s => s.invoiceId !== j.sale!.invoiceId)]); setInquiries(p => p.map(i => i.inquiryId === j.inquiryId ? { ...i, status: "Approved" } : i)); }} onUpdate={j => { setReloadKey(k => k + 1); setJobCosts(p => p.map(item => item.jobCostId === j.jobCostId ? j : item)); if (j.sale) setSales(p => p.map(s => s.invoiceId === j.sale!.invoiceId ? j.sale! : s)); }} onDelete={j => deleteFromApi("job-cost", j.jobCostId, () => { setJobCosts(p => p.filter(item => item.jobCostId !== j.jobCostId)); setSales(p => p.filter(s => s.invoiceId !== j.invoiceId)); setInquiries(p => p.map(i => i.inquiryId === j.inquiryId ? { ...i, status: "Pending" } : i)); })} onApprove={async j => { try { const response = await apiFetch(`${BASE_URL}/job-cost/${encodeURIComponent(j.jobCostId)}/approve`, { method: "POST" }); const data = await response.json(); if (!response.ok) throw new Error(data.error ?? "Costing could not be approved."); setReloadKey(k => k + 1); } catch (error) { alert(error instanceof Error ? error.message : "Costing could not be approved."); } }} onReady={async j => { try { const response = await apiFetch(`${BASE_URL}/job-cost/${encodeURIComponent(j.jobCostId)}/ready`, { method: "POST" }); const data = await response.json(); if (!response.ok) throw new Error(data.error ?? "Item could not be marked ready."); const reason = data.notification?.sent ? (data.notification.reason ?? "Customer notification sent.") : (data.notification?.reason ?? "Customer notification could not be sent."); alert(`Marked ready for pickup. ${reason}`); setReloadKey(k => k + 1); } catch (error) { alert(error instanceof Error ? error.message : "Item could not be marked ready."); } }} onFinish={async (j, materials) => { const response = await apiFetch(`${BASE_URL}/sales/${encodeURIComponent(j.invoiceId)}/finish`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ invoiceId: j.invoiceId, clientName: titleCase(j.clientName), materials }) }); const data = await response.json(); if (!response.ok) throw new Error(data.error ?? "Sale could not be finished."); const sale = normalizeSale(data); setSales(p => [sale, ...p.filter(item => item.invoiceId !== sale.invoiceId)]); setJobCosts(p => p.map(item => item.jobCostId === j.jobCostId ? { ...item, status: "Finished", sale } : item)); setInquiries(p => p.map(i => i.inquiryId === j.inquiryId ? { ...i, status: "Finished" } : i)); setReloadKey(k => k + 1); notify("Sale completed."); }} />}
+            {tab === "JOB_COSTING" && <JobCostingView isAdmin={isAdmin} goldRate={goldRate} jobCosts={jobCosts} inquiries={inquiries} inventory={inventory} selectedInquiryId={selectedInquiryForCosting} clearSelectedInquiry={() => setSelectedInquiryForCosting(null)} onAdd={j => { setReloadKey(k => k + 1); setJobCosts(p => [j, ...p]); if (j.sale) setSales(p => [j.sale!, ...p.filter(s => s.invoiceId !== j.sale!.invoiceId)]); setInquiries(p => p.map(i => i.inquiryId === j.inquiryId ? { ...i, status: "Approved" } : i)); }} onUpdate={j => { setReloadKey(k => k + 1); setJobCosts(p => p.map(item => item.jobCostId === j.jobCostId ? j : item)); if (j.sale) setSales(p => p.map(s => s.invoiceId === j.sale!.invoiceId ? j.sale! : s)); }} onDelete={j => deleteFromApi("job-cost", j.jobCostId, () => { setJobCosts(p => p.filter(item => item.jobCostId !== j.jobCostId)); setSales(p => p.filter(s => s.invoiceId !== j.invoiceId)); setInquiries(p => p.map(i => i.inquiryId === j.inquiryId ? { ...i, status: "Pending" } : i)); })} onApprove={async j => { try { const response = await apiFetch(`${BASE_URL}/job-cost/${encodeURIComponent(j.jobCostId)}/approve`, { method: "POST" }); const data = await response.json(); if (!response.ok) throw new Error(data.error ?? "Costing could not be approved."); setReloadKey(k => k + 1); } catch (error) { alert(error instanceof Error ? error.message : "Costing could not be approved."); } }} onReady={async j => { try { const response = await apiFetch(`${BASE_URL}/job-cost/${encodeURIComponent(j.jobCostId)}/ready`, { method: "POST" }); const data = await response.json(); if (!response.ok) throw new Error(data.error ?? "Item could not be marked ready."); const reason = data.notification?.sent ? (data.notification.reason ?? "Customer notification sent.") : (data.notification?.reason ?? "Customer notification could not be sent."); alert(`Marked ready for pickup. ${reason}`); setReloadKey(k => k + 1); } catch (error) { alert(error instanceof Error ? error.message : "Item could not be marked ready."); } }} onFinish={async (j, materials) => { const response = await apiFetch(`${BASE_URL}/sales/${encodeURIComponent(j.invoiceId)}/finish`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ invoiceId: j.invoiceId, clientName: titleCase(j.clientName), materials }) }); const data = await response.json(); if (!response.ok) throw new Error(data.error ?? "Sale could not be finished."); const sale = normalizeSale(data); setSales(p => [sale, ...p.filter(item => item.invoiceId !== sale.invoiceId)]); setJobCosts(p => p.map(item => item.jobCostId === j.jobCostId ? { ...item, status: "Finished", sale } : item)); setInquiries(p => p.map(i => i.inquiryId === j.inquiryId ? { ...i, status: "Finished" } : i)); setReloadKey(k => k + 1); notify("Sale completed."); }} />}
             {tab === "INVENTORY" && <GoldInventoryView isAdmin={isAdmin} onDetailsSaved={() => setReloadKey(k => k + 1)} inventory={inventory} goldRate={goldRate} onAdd={e => { setInventory(p => [...p, e]); setReloadKey(k => k + 1); }} onUpdate={e => { setInventory(p => p.map(item => item.id === e.id ? e : item)); setReloadKey(k => k + 1); }} onDelete={id => deleteFromApi("inventory", id, () => { setInventory(p => p.filter(item => item.id !== id)); setReloadKey(k => k + 1); })} />}
             {tab === "INQUIRIES" && <InquiriesView inquiries={inquiries} onAdd={i => setInquiries(p => [i, ...p])} onUpdate={i => setInquiries(p => p.map(item => item.inquiryId === i.inquiryId ? i : item))} onDelete={id => deleteFromApi("inquiries", id, () => setInquiries(p => p.filter(item => item.inquiryId !== id)))} onStartCosting={id => { setSelectedInquiryForCosting(id); setTab("JOB_COSTING"); }} />}
             {tab === "PAYROLL" && isAdmin && dataLoading && <p role="status" className="text-sm text-muted-foreground">Loading payroll records…</p>}

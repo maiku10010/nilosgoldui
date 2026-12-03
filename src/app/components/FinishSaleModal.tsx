@@ -1,4 +1,3 @@
-import { jobId } from "../../jobsTable";
 import { formatInvoiceNumber } from "../../invoiceNumber";
 import { useId, useMemo, useRef, useState, type FormEvent } from "react";
 import { ChevronDown, LoaderCircle, Plus, X } from "lucide-react";
@@ -54,7 +53,7 @@ export function FinishSaleModal({ job, inventory, onClose, onFinish }: Props) {
     <DialogContent className="finish-sale-dialog" onEscapeKeyDown={event => { if (submitting.current) event.preventDefault(); }} onInteractOutside={event => { if (submitting.current) event.preventDefault(); }}>
       <DialogHeader>
         <DialogTitle className="text-xl">Finish sale</DialogTitle>
-        <DialogDescription className="finish-sale-subtitle">{jobId(job)}</DialogDescription>
+        <DialogDescription className="finish-sale-subtitle">{job.jobCostId}</DialogDescription>
       </DialogHeader>
       <form noValidate onSubmit={submit} aria-busy={isSubmitting}>
         <div className="finish-sale-body">
