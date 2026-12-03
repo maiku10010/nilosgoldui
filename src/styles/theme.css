@@ -431,10 +431,6 @@ tr:focus-within > td > .inventory-item-actions { opacity: 1; pointer-events: aut
 .expense-day-toggle small, .expense-day .expense-number > span { color: var(--muted-foreground); font-size: 12px; font-weight: 400; }
 .expense-table .expense-day td { padding-block: 6px; }
 .expense-day strong { display: block; font-weight: 600; }
-.inquiry-toolbar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; }
-.inquiry-toolbar [data-empty="true"]:not([data-state="active"]) { color: var(--muted-foreground); }
-.inquiry-filters { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; width: min(100%, 24rem); }
-.inquiry-table { background: var(--card); }
 .inquiry-day th { padding: 5px 12px; border-top: 1px solid var(--border); background: color-mix(in oklch, var(--muted) 30%, var(--card)); color: var(--foreground); font-size: 12px; font-weight: 500; text-align: left; }
 .inquiry-day th span { color: var(--muted-foreground); }
 .inquiry-table td { height: 44px; padding-block: 4px; }
@@ -628,7 +624,7 @@ tr:hover .table-row-actions, tr:focus-within .table-row-actions { opacity: 1; }
   font-weight: 500;
   white-space: nowrap;
 }
-.record-tabs button[aria-pressed="true"] {
+.record-tabs button:is([aria-pressed="true"], [data-state="active"]) {
   background: light-dark(white, oklch(0.34 0.013 260));
   color: var(--foreground);
   box-shadow: 0 1px 3px rgb(0 0 0 / 9%);
@@ -680,8 +676,8 @@ tr:hover .table-row-actions, tr:focus-within .table-row-actions { opacity: 1; }
 .record-table thead, .record-table thead th { background: var(--record-subtle); color: var(--record-muted); }
 .record-table thead th { box-shadow: none; }
 .record-table tbody td { border-bottom-color: var(--record-divider); }
-.sales-table-scroll.record-table :is(th, td) { border-inline: 0; border-top: 0; border-bottom: 1px solid var(--record-divider); }
-.sales-table-scroll.record-table tbody tr:last-child td { border-bottom: 0; }
+.record-table :is(.inquiry-table th, .inquiry-table td), .sales-table-scroll.record-table :is(th, td) { border-inline: 0; border-top: 0; border-bottom: 1px solid var(--record-divider); }
+.sales-table-scroll.record-table table > tbody:last-child tr:last-child td { border-bottom: 0; }
 .record-header-pair { display: grid; justify-items: start; gap: 2px; }
 .record-header-pair button { text-align: left; cursor: pointer; }
 .record-header-pair button:last-child { font-size: 11px; }

@@ -9,7 +9,7 @@ const statusTones: Record<string, string> = {
 };
 
 const ledgerTones: Record<string, string> = {
-  approved: "warning", completed: "success", canceled: "danger", cancelled: "danger", overdue: "danger", rejected: "danger",
+  quoted: "warning", closed: "danger", approved: "warning", completed: "success", canceled: "danger", cancelled: "danger", overdue: "danger", rejected: "danger",
 };
 
 export function StatusPill({ status, ledger = false }: { status: string; ledger?: boolean }) {

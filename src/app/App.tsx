@@ -134,7 +134,7 @@ const normalizeSale = (row: any): Sale => ({
   status: statusLabel(row.status) as SaleStatus,
 });
 function InquiryPaymentPill({ paid }: { paid: boolean }) {
-  return <StatusPill status={paid ? "Fully paid" : "Unpaid"} />;
+  return <StatusPill status={paid ? "Fully paid" : "Unpaid"} ledger />;
 }
 
 const normalizeJobCost = (row: any): JobCost => {
@@ -1274,21 +1274,27 @@ function InquiriesView({ inquiries, onAdd, onUpdate, onDelete, onStartCosting }:
   return <div className="space-y-4">
     <PageHeader title="Inquiries" description="Manage customer requests and prepare new jobs." action={<AddBtn onClick={() => { resetForm(); setEditingId(null); setOpen(true); }} label="Add inquiry" />} />
     <Tabs.Root value={activeStatus} onValueChange={value => { setActiveStatus(value); setPage(1); }} className="space-y-4">
-    <div className="inquiry-toolbar">
-      <Tabs.List aria-label="Inquiry status" className="flex flex-wrap gap-1">
-        {tabs.map(tab => <Tabs.Trigger key={tab} value={tab} asChild>
-          <Button variant={activeStatus === tab ? "secondary" : "ghost"} className="px-2.5 transition-none" data-empty={!counts[tab] || undefined}>
-            {tab}<span className="rounded bg-muted px-1.5 text-xs tabular-nums">{counts[tab]}</span>
-          </Button>
+    <div className="record-panel">
+    <div className="record-toolbar">
+      <Tabs.List aria-label="Inquiry status" className="record-tabs">
+        {tabs.map(tab => <Tabs.Trigger key={tab} value={tab}>
+          {tab}<span className="tabular-nums">{counts[tab]}</span>
         </Tabs.Trigger>)}
       </Tabs.List>
-      <div className="inquiry-filters">
-        <SearchBar value={q} onChange={value => { setQ(value); setPage(1); }} placeholder="Search inquiries…" className="w-full min-w-0" />
-        <SelectField value={paymentFilter} onValueChange={value => { setPaymentFilter(value); setPage(1); }} aria-label="Filter inquiries by payment">
-            <SelectOption value="all">All payments</SelectOption>
-            <SelectOption value="paid">Fully paid</SelectOption>
-            <SelectOption value="unpaid">Unpaid</SelectOption>
-          </SelectField>
+      <div className="record-search">
+        <SearchBar value={q} onChange={value => { setQ(value); setPage(1); }} placeholder="Search..." className="w-full min-w-0" />
+      </div>
+      <div className="record-controls">
+        <RecordMenu label="Filter" kind="filter">
+          <RecordOptions label="Payment" value={paymentFilter} options={[["all", "All payments"], ["paid", "Fully paid"], ["unpaid", "Unpaid"]]}
+            onChange={value => { setPaymentFilter(value); setPage(1); }} />
+        </RecordMenu>
+        <RecordMenu label="Sort" kind="sort">
+          <RecordOptions label="Alphabetically within each day" value={sort.key === "customerName" ? String(sort.direction) : ""}
+            options={[["1", "A to Z"], ["-1", "Z to A"]]} onChange={value => setSort({ key: "customerName", direction: value === "1" ? 1 : -1 })} />
+          <RecordOptions label="By date" value={sort.key === "quoteAge" ? String(sort.direction) : "1"}
+            options={[["1", "Newest to oldest"], ["-1", "Oldest to newest"]]} onChange={value => setSort({ key: "quoteAge", direction: value === "1" ? 1 : -1 })} />
+        </RecordMenu>
       </div>
     </div>
     <Tabs.Content value={activeStatus} className="space-y-4">
@@ -1297,7 +1303,7 @@ function InquiriesView({ inquiries, onAdd, onUpdate, onDelete, onStartCosting }:
       <h2 className="text-xl font-semibold">No inquiries yet</h2>
       <p className="mt-2 max-w-sm text-sm text-muted-foreground">Customer requests will appear here so you can review and prepare jobs.</p>
       <Button variant="primary" className="mt-5" onClick={() => { resetForm(); setEditingId(null); setOpen(true); }}>Add Inquiry</Button>
-    </div> : !filtered.length ? <div className="rounded-xl border border-border bg-card px-6 py-12 text-center text-sm text-muted-foreground">No inquiries match these filters.</div> : <div className="overflow-x-auto rounded-xl border border-border">
+    </div> : !filtered.length ? <div className="rounded-xl border border-border bg-card px-6 py-12 text-center text-sm text-muted-foreground">No inquiries match these filters.</div> : <div className="record-table overflow-x-auto" role="region" aria-label="Inquiries table" tabIndex={0}>
       <table className="inquiry-table w-full min-w-[760px] text-xs font-sans">
         <thead><tr>
           <SortableHeader label="Client" sortKey="customerName" sort={sort} onSort={toggleSort} />
@@ -1323,7 +1329,7 @@ function InquiriesView({ inquiries, onAdd, onUpdate, onDelete, onStartCosting }:
               <td className={tdc + " tabular-nums"}>{inquiryStatus(i) === "Quoted" && age !== null ? `${age} ${age === 1 ? "day" : "days"}` : "—"}</td>
               <td className={tdr}>{php(i.quotedPrice)}</td>
               <td className={tdc}><InquiryPaymentPill paid={i.isFullyPaid} /></td>
-              {showStatus && <td className={tdc}><StatusPill status={inquiryStatus(i)} /></td>}
+              {showStatus && <td className={tdc}><StatusPill status={inquiryStatus(i)} ledger /></td>}
               <td className={tdc + " text-right"}>{i.status === "Pending" && <div className="flex items-center justify-end gap-1">
                 <Button variant="ghost" size="sm" onClick={() => onStartCosting(i.inquiryId)} className="inquiry-convert text-xs">Convert to job</Button>
                 <div className="table-row-actions">
@@ -1336,8 +1342,9 @@ function InquiriesView({ inquiries, onAdd, onUpdate, onDelete, onStartCosting }:
         })}
       </table>
     </div>}
-    <ResultsPagination page={currentPage} total={filtered.length} label="inquiries" onChange={setPage} />
+    <div className="mt-4"><ResultsPagination page={currentPage} total={filtered.length} label="inquiries" onChange={setPage} /></div>
     </Tabs.Content>
+    </div>
     </Tabs.Root>
     <Sheet open={!!selectedInquiry} onOpenChange={open => { if (!open) setSelectedInquiry(null); }}>
       <SheetContent side="right" className="w-full overflow-y-auto sm:max-w-md">
@@ -1347,7 +1354,7 @@ function InquiriesView({ inquiries, onAdd, onUpdate, onDelete, onStartCosting }:
             <SheetDescription>{selectedInquiry.serviceType ?? selectedInquiry.category} · {recordDayLabel(selectedInquiry.date)}</SheetDescription>
           </SheetHeader>
           <div className="space-y-5 px-1">
-            <div className="flex flex-wrap gap-2"><InquiryPaymentPill paid={selectedInquiry.isFullyPaid} /><StatusPill status={inquiryStatus(selectedInquiry)} /></div>
+            <div className="flex flex-wrap gap-2"><InquiryPaymentPill paid={selectedInquiry.isFullyPaid} /><StatusPill status={inquiryStatus(selectedInquiry)} ledger /></div>
             <dl className="space-y-4">
               <div><dt className="text-xs text-muted-foreground">Contact</dt><dd className="mt-1 text-sm font-medium">{selectedInquiry.contactInfo || "—"}</dd></div>
               <div><dt className="text-xs text-muted-foreground">Email</dt><dd className="mt-1 break-all text-sm font-medium">{selectedInquiry.email || "—"}</dd></div>
