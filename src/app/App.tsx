@@ -45,7 +45,7 @@ import { ContactInput } from "./components/ContactInput";
 import { inventoryStockKey, summarizeInventory, groupInventory, sortInventoryStock, sumGemstonePieces, estimateGoldValue } from "../inventorySummary";
 import { inquiryAgeDays, inquiryBucket, inquiryMatchesTab } from "../inquiryStatus";
 import { relativeTime } from "../relativeTime";
-import { approvalChanges, approvalFieldLabel, approvalValue } from "../approvalDiff";
+import { approvalChanges, approvalContext, approvalFieldLabel, approvalValue } from "../approvalDiff";
 import { Sheet, SheetTrigger, SheetContent, SheetFooter, SheetHeader, SheetTitle, SheetDescription } from "./components/ui/sheet";
 import { DropdownMenu, DropdownMenuTrigger, DropdownMenuContent, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuItem } from "./components/ui/dropdown-menu";
 
@@ -1815,6 +1815,13 @@ function ResultsPagination({ page, total, label, onChange }: { page: number; tot
 const approvalStatuses = ["PENDING", "APPROVED", "REJECTED"] as const;
 type ApprovalStatus = typeof approvalStatuses[number];
 
+function ApprovalFields({ fields }: { fields: ReturnType<typeof approvalContext>["summary"] }) {
+  return <dl className="approval-fields">{fields.map(({ label, value }) => <div key={label}>
+    <dt>{label}</dt>
+    <dd>{value}</dd>
+  </div>)}</dl>;
+}
+
 function ApprovalQueueView({ requestId, onResolved, onPendingCountChange }: { requestId: string | null; onResolved: () => void; onPendingCountChange: (count: number) => void }) {
   const [rows, setRows] = useState<any[]>([]);
   const [error, setError] = useState("");
@@ -1888,16 +1895,46 @@ function ApprovalQueueView({ requestId, onResolved, onPendingCountChange }: { re
     {visibleRows.map(row => {
       const requester = row.requester?.empName ?? row.requester?.empRole ?? "Staff";
       const changes = approvalChanges(row.beforeData, row.proposedData);
+      const context = approvalContext(row.entityType, row.entityId, row.beforeData);
+      const action = row.action === "DELETE" ? "Archive" : "Edit";
       return <article key={row.requestId} className="rounded-xl border border-border bg-card p-5 approval-card">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div className="flex min-w-0 gap-3">
-            {!requestId && row.status === "PENDING" && <input disabled={busy} aria-label={`Select ${row.entityId}`} type="checkbox" checked={selected.has(row.requestId)} onChange={() => toggleSelection(row.requestId)} className="mt-1" />}
-            <div><div className="flex flex-wrap items-center gap-2"><Badge variant={row.action === "DELETE" ? "danger" : "neutral"}>{sentenceCase(row.action)}</Badge><h2 className="font-medium">{sentenceCase(String(row.entityType))} · {formatInvoiceNumber(String(row.entityId))}</h2><Badge status={row.status}>{sentenceCase(row.status)}</Badge></div>
-              <div className="mt-3 flex items-center gap-2 text-xs text-muted-foreground"><span className="approval-avatar" aria-hidden="true">{requester.slice(0, 1).toUpperCase()}</span><span>{requester}</span><span aria-hidden="true">·</span><time dateTime={row.createdAt} title={new Date(row.createdAt).toLocaleString("en-PH")}>{relativeTime(row.createdAt)}</time></div></div>
+            {!requestId && row.status === "PENDING" && <input disabled={busy} aria-label={`Select ${action.toLowerCase()} request for ${context.subject}, ${context.primaryId}`} type="checkbox" checked={selected.has(row.requestId)} onChange={() => toggleSelection(row.requestId)} className="mt-1 self-start" />}
+            <div className="min-w-0">
+              <div className="flex flex-wrap items-center gap-2">
+                <Badge variant={row.action === "DELETE" ? "danger" : "neutral"}>{action}</Badge>
+                <Badge status={row.status}>{sentenceCase(row.status)}</Badge>
+              </div>
+              <h2 className="mt-2 text-base font-semibold [overflow-wrap:anywhere]">{context.subject}</h2>
+              <p className="mt-1 text-sm text-muted-foreground [overflow-wrap:anywhere]">{context.type === "Sale" ? "Invoice" : context.type} · {context.primaryId}</p>
+              <div className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">
+                <span>Requested by {requester}</span>
+                <time dateTime={row.createdAt} title={new Date(row.createdAt).toLocaleString("en-PH")}>{relativeTime(row.createdAt)}</time>
+              </div>
+            </div>
           </div>
           {row.status === "PENDING" && <div className="flex gap-2"><Button variant="secondary" type="button" disabled={busy} onClick={() => { setRejecting(row); setRejectReason(""); }} className="text-sm">Reject</Button><Button variant="primary" type="button" disabled={busy} onClick={() => void resolve(row, "approve")} className="text-sm">Approve</Button></div>}
         </div>
-        {row.action === "UPDATE" && <div className="mt-4 overflow-x-auto rounded-lg border border-border"><table className="approval-diff"><thead><tr><th>Field</th><th>Before</th><th>After</th></tr></thead><tbody>{changes.length ? changes.map(change => <tr key={change.key}><th scope="row">{change.label}</th><td className="approval-before">{approvalValue(change.initialValue, change.key)}</td><td className="approval-after">{approvalValue(change.editedValue, change.key)}</td></tr>) : <tr><td colSpan={3} className="text-muted-foreground">No value changes were detected.</td></tr>}</tbody></table></div>}
+        {(context.description || context.summary.length > 0 || context.more.length > 0) && <div className="approval-record mt-4">
+          {context.description && <p className="whitespace-pre-wrap text-sm [overflow-wrap:anywhere]">{context.description}</p>}
+          {context.summary.length > 0 && <ApprovalFields fields={context.summary} />}
+          {context.more.length > 0 && <details open={requestId ? true : undefined}>
+            <summary>More record details</summary>
+            <ApprovalFields fields={context.more} />
+          </details>}
+        </div>}
+        {row.action === "UPDATE" && <div className="mt-4 border-t border-border pt-3">
+          <table className="approval-diff">
+            <caption className="pb-2 text-left text-sm font-semibold">Proposed changes</caption>
+            <thead><tr><th scope="col">Field</th><th scope="col">Before</th><th scope="col">After</th></tr></thead>
+            <tbody>{changes.length ? changes.map(change => <tr key={change.key}><th scope="row">{change.label}</th><td className="approval-before">{approvalValue(change.initialValue, change.key)}</td><td className="approval-after">{approvalValue(change.editedValue, change.key)}</td></tr>) : <tr><td colSpan={3} className="text-muted-foreground">No value changes were detected.</td></tr>}</tbody>
+          </table>
+        </div>}
+        {row.reviewedAt && <div className="mt-4 border-t border-border pt-3 text-sm text-muted-foreground">
+          <p>Reviewed by {row.reviewer?.empName ?? "Admin"} · <time dateTime={row.reviewedAt}>{new Date(row.reviewedAt).toLocaleString("en-PH", { timeZone: "Asia/Manila" })}</time></p>
+          {row.reviewerNote && <p className="mt-1 whitespace-pre-wrap [overflow-wrap:anywhere]">{row.reviewerNote}</p>}
+        </div>}
       </article>
     })}
     {!requestId && <ResultsPagination page={currentPage} total={matchingRows.length} label="requests" onChange={setPage} />}
