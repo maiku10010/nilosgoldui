@@ -940,7 +940,7 @@ function JobCostingView({ isAdmin, jobCosts, inquiries, inventory, goldRate, sel
                     <div className="flex flex-wrap items-center gap-2">
                       <SelectField value={form.goldSourceId || (goldSourceRequired ? "" : "none")} onValueChange={value => updateGold({ goldSourceId: value === "none" ? "" : value, ...(value === "CUSTOMER_GOLD" ? { goldCostPerG: "0" } : {}) })} required={goldSourceRequired} aria-label="Material source" className="min-w-0 flex-1" aria-describedby={selectedGoldSource ? "cost-gold-available" : undefined} placeholder="Select a material source">
                           {!goldSourceRequired && <SelectOption value="none">No material source</SelectOption>}
-                          <SelectOption value="CUSTOMER_GOLD">Customer gold</SelectOption>
+                          <SelectOption value="CUSTOMER_GOLD">Customer Material</SelectOption>
                           {goldSources.map(source => <SelectOption key={source.referenceId} value={source.referenceId}>{source.itemName}</SelectOption>)}
                         </SelectField>
                       {selectedGoldSource && <Badge id="cost-gold-available" variant="neutral">Available · {milligramsToGrams(selectedGoldSource.availableMg)} g</Badge>}
